@@ -5,3 +5,4 @@ ansible/.ansible
 .DS_Store
 __pycache__
 ansible/.tmp/
+ansible/.ansible-syntax
