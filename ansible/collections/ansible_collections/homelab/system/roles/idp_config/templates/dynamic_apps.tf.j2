@@ -29,6 +29,27 @@ resource "zitadel_application_oidc" "{{ app.name }}" {
   additional_origins          = []
 }
 
+{% if app.project_roles | default([]) | length > 0 %}
+resource "zitadel_project_role" "{{ app.name }}" {
+  for_each     = toset({{ app.project_roles | to_json }})
+  org_id       = data.zitadel_org.org.id
+  project_id   = zitadel_project.{{ app.name }}.id
+  role_key     = each.key
+  display_name = each.key
+  group        = {{ app.name | to_json }}
+}
+
+{% endif %}
+{% if app.user_grants | default({}) | length > 0 %}
+resource "zitadel_user_grant" "{{ app.name }}" {
+  for_each   = jsondecode({{ (app.user_grants | to_json) | to_json }})
+  org_id     = data.zitadel_org.org.id
+  project_id = zitadel_project.{{ app.name }}.id
+  user_id    = each.key
+  role_keys  = [for role in each.value : zitadel_project_role.{{ app.name }}[role].role_key]
+}
+
+{% endif %}
 output "{{ app.name }}_client_id" {
   value     = zitadel_application_oidc.{{ app.name }}.client_id
   sensitive = true

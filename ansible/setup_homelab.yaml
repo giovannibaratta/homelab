@@ -20,6 +20,14 @@
     # Explicit Grafana backend; override with -e grafana_deployment_type=podman.
     grafana_deployment_type: k8s
 
+    # Shared connection settings for the published Zitadel outputs.
+    s3_read_config_endpoint: "{{ idp_terraform_state_endpoint }}"
+    s3_read_config_bucket: "{{ idp_terraform_state_bucket }}"
+    s3_read_config_object_key: "{{ idp_s3_artifact_key }}"
+    s3_read_config_region: "{{ idp_output_artifact_region }}"
+    s3_read_config_access_key: "{{ idp_terraform_state_access }}"
+    s3_read_config_secret_key: "{{ idp_terraform_state_secret }}"
+
   pre_tasks:
     - name: Check controller and deployment dependency versions
       ansible.builtin.import_role:
@@ -210,13 +218,6 @@
       ansible.builtin.import_role:
         name: homelab.system.s3_read_config
       become: true
-      vars:
-        s3_read_config_endpoint: "{{ idp_terraform_state_endpoint }}"
-        s3_read_config_bucket: "{{ idp_terraform_state_bucket }}"
-        s3_read_config_object_key: "{{ idp_s3_artifact_key }}"
-        s3_read_config_region: "{{ idp_output_artifact_region }}"
-        s3_read_config_access_key: "{{ idp_terraform_state_access }}"
-        s3_read_config_secret_key: "{{ idp_terraform_state_secret }}"
       tags:
         - s3-read-config
         - ingress
@@ -273,6 +274,7 @@
             idp_config_published_outputs:
               - ingress_auth_client_id
               - ingress_auth_client_secret
+              - bookorbit_client_id
           become: true
           tags: idp
 
@@ -444,6 +446,28 @@
         name: homelab.apps.seerr
       become: true
       tags: seerr
+
+    # Terraform may have published a new client ID after the early ingress read.
+    - name: Read published IDP outputs for BookOrbit
+      when: deploy_bookorbit | default(false) | bool
+      ansible.builtin.import_role:
+        name: homelab.system.s3_read_config
+      become: true
+      tags: bookorbit
+
+    - name: Manage BookOrbit lifecycle
+      ansible.builtin.import_role:
+        name: homelab.apps.bookorbit
+      vars:
+        bookorbit_oidc_issuer: "https://idp.{{ internal_domain }}"
+        bookorbit_oidc_provider_slug: zitadel
+        bookorbit_oidc_provider_name: Zitadel
+        bookorbit_oidc_client_id: "{{ (s3_read_config_outputs | default({})).get('bookorbit_client_id', '') }}"
+        bookorbit_oidc_auto_provision: true
+        # Cluster DNS resolves the Zitadel issuer to the private ingress VIP.
+        bookorbit_oidc_allow_local_issuers: true
+      become: true
+      tags: bookorbit
 
     - name: Deploy Pinchflat
       when: deploy_pinchflat | default(false) | bool

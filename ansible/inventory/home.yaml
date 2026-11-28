@@ -25,9 +25,13 @@ home:
     k8s_ingress_lb_ip: "172.16.184.10"
     # Provide only the sub-domain prefix. They will be suffixed with .{{ internal_domain }}
     k8s_public_routes:
+      books:
+        enabled: "{{ (deploy_bookorbit | bool) and (bookorbit_public | bool) }}"
       approvio:
       idp:
     k8s_internal_routes:
+      books:
+        enabled: "{{ (deploy_bookorbit | bool) and not (bookorbit_public | bool) }}"
       git:
       ui.k8s:
       coder:
@@ -54,6 +58,8 @@ home:
     deploy_alertmanager: false
     deploy_mediastack: false
     deploy_seerr: true
+    deploy_bookorbit: true
+    bookorbit_public: true
     deploy_logging: false
     deploy_home_assistant: false
     deploy_remote_control: false
@@ -78,6 +84,15 @@ home:
     k8s_netbird_deploy_relay: true
     k8s_netbird_deploy_coturn: true
 
+    bookorbit_oidc_group_mappings:
+      bookorbit_reader: library_download
+      bookorbit_uploader: library_upload
+      bookorbit_library_manager: manage_libraries
+    # Map quoted Zitadel user IDs to roles, e.g. "123456789": [bookorbit_reader, bookorbit_uploader].
+    bookorbit_zitadel_user_grants: {
+      "286561087166352408": ["bookorbit_reader", "bookorbit_uploader", "bookorbit_library_manager"],
+    }
+
     idp_dynamic_apps:
       # One client shared by host-local proxies; cookies remain scoped to each host.
       - name: ingress_auth
@@ -99,6 +114,14 @@ home:
           - "https://ui.k8s.{{ internal_domain }}/oidc-callback/"
         app_type: "OIDC_APP_TYPE_WEB"
         auth_method_type: "OIDC_AUTH_METHOD_TYPE_BASIC"
+      - name: bookorbit
+        redirect_uris:
+          - "https://books.{{ internal_domain }}/oauth2-callback"
+        app_type: "OIDC_APP_TYPE_WEB"
+        auth_method_type: "OIDC_AUTH_METHOD_TYPE_NONE"
+        id_token_userinfo_assertion: true
+        project_roles: "{{ bookorbit_oidc_group_mappings.keys() | list }}"
+        user_grants: "{{ bookorbit_zitadel_user_grants }}"
     #### Shared deployment variables #####
     linstor_volume_group: linstor_vg
     linstor_thin_pool: thin_pool

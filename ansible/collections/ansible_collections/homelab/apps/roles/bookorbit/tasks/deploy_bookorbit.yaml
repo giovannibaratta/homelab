@@ -1,0 +1,34 @@
+---
+- name: Deploy BookOrbit resources
+  when: deploy_bookorbit | bool
+  run_once: true
+  block:
+    - name: Create BookOrbit namespace
+      kubernetes.core.k8s:
+        kubeconfig: "{{ bookorbit_kubeconfig }}"
+        api_version: v1
+        kind: Namespace
+        name: "{{ bookorbit_namespace }}"
+        state: present
+
+    - name: Provision BookOrbit runtime secrets from the bundle
+      kubernetes.core.k8s:
+        kubeconfig: "{{ bookorbit_kubeconfig }}"
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: "{{ bookorbit_resource_name }}-secrets"
+            namespace: "{{ bookorbit_namespace }}"
+          type: Opaque
+          data:
+            JWT_SECRET: "{{ bookorbit_jwt_secret | b64encode }}"
+            SETUP_BOOTSTRAP_TOKEN: "{{ bookorbit_setup_bootstrap_token | b64encode }}"
+      no_log: true
+
+    - name: Create persistent storage, database, and BookOrbit workload
+      kubernetes.core.k8s:
+        kubeconfig: "{{ bookorbit_kubeconfig }}"
+        state: present
+        definition: "{{ lookup('ansible.builtin.template', 'bookorbit.yaml.j2') | from_yaml_all | list }}"

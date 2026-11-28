@@ -1,0 +1,15 @@
+---
+- name: Remove disabled BookOrbit workload and routes
+  when: not (deploy_bookorbit | default(false) | bool)
+  run_once: true
+  kubernetes.core.k8s:
+    kubeconfig: "{{ bookorbit_kubeconfig }}"
+    api_version: "{{ item.api_version }}"
+    kind: "{{ item.kind }}"
+    name: "{{ bookorbit_resource_name }}"
+    namespace: "{{ bookorbit_namespace }}"
+    state: absent
+  loop:
+    - {api_version: networking.k8s.io/v1, kind: Ingress}
+    - {api_version: v1, kind: Service}
+    - {api_version: apps/v1, kind: Deployment}

@@ -1,0 +1,186 @@
+---
+- name: Configure native BookOrbit sign-in
+  when:
+    - deploy_bookorbit | bool
+    - not (ansible_check_mode | bool)
+  run_once: true
+  module_defaults:
+    ansible.builtin.uri:
+      follow_redirects: none
+  vars:
+    __bookorbit_api: "{{ bookorbit_api_origin }}/api/v1"
+    __bookorbit_provider_collection: "{{ __bookorbit_api }}/app-settings/oidc/providers"
+    __bookorbit_provider_url: "{{ __bookorbit_provider_collection }}/{{ bookorbit_oidc_provider_slug }}"
+    __bookorbit_provider_settings:
+      displayName: "{{ bookorbit_oidc_provider_name }}"
+      issuerUri: "{{ bookorbit_oidc_issuer }}"
+      clientId: "{{ bookorbit_oidc_client_id }}"
+      clientSecret: ""
+      scopes: openid profile email
+      enabled: true
+      autoProvision:
+        enabled: "{{ bookorbit_oidc_auto_provision | bool }}"
+        allowLocalLinking: false
+        defaultPermissionNames: []
+    __bookorbit_session: "{{ __bookorbit_bootstrap if __bookorbit_setup.json.needsSetup else __bookorbit_login }}"
+    __bookorbit_admin_headers:
+      Authorization: "Bearer {{ __bookorbit_session.json.accessToken }}"
+      Origin: "{{ bookorbit_api_origin }}"
+  block:
+    - name: Wait for BookOrbit's setup API
+      ansible.builtin.uri:
+        url: "{{ __bookorbit_api }}/auth/setup-status"
+      register: __bookorbit_setup
+      until: __bookorbit_setup.status == 200 and __bookorbit_setup.json.needsSetup is defined
+      retries: 60
+      delay: 5
+
+    - name: Create the first administrator
+      when: __bookorbit_setup.json.needsSetup | bool
+      ansible.builtin.uri:
+        url: "{{ __bookorbit_api }}/auth/setup"
+        method: POST
+        headers:
+          Origin: "{{ bookorbit_api_origin }}"
+          X-Setup-Token: "{{ bookorbit_setup_bootstrap_token }}"
+        body_format: json
+        body:
+          username: "{{ bookorbit_admin_username }}"
+          password: "{{ bookorbit_admin_password }}"
+          name: "{{ bookorbit_admin_name }}"
+          email: "{{ bookorbit_admin_email }}"
+        status_code: 201
+      register: __bookorbit_bootstrap
+      changed_when: true
+      no_log: true
+
+    - name: Sign in as the existing administrator
+      when: not (__bookorbit_setup.json.needsSetup | bool)
+      ansible.builtin.uri:
+        url: "{{ __bookorbit_api }}/auth/login"
+        method: POST
+        headers:
+          Origin: "{{ bookorbit_api_origin }}"
+        body_format: json
+        body:
+          username: "{{ bookorbit_admin_username }}"
+          password: "{{ bookorbit_admin_password }}"
+      register: __bookorbit_login
+      no_log: true
+
+    - name: Configure the OIDC provider
+      no_log: true
+      block:
+        - name: Disable BookOrbit local account self-registration
+          when: __bookorbit_setup.json.allowRegistration | bool
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_api }}/app-settings/allow_registration"
+            headers: "{{ __bookorbit_admin_headers }}"
+            method: PATCH
+            body_format: json
+            body:
+              value: "false"
+          changed_when: true
+
+        - name: Read the existing provider
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_provider_url }}"
+            headers: "{{ __bookorbit_admin_headers }}"
+            status_code: [200, 404]
+          register: __bookorbit_existing_provider
+
+        - name: Test issuer discovery from BookOrbit
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_provider_url }}/test?issuerUri={{ bookorbit_oidc_issuer | urlencode }}"
+            headers: "{{ __bookorbit_admin_headers }}"
+            method: POST
+            status_code: [200, 400]
+          register: __bookorbit_discovery
+
+        - name: Validate issuer discovery
+          no_log: false
+          ansible.builtin.assert:
+            that:
+              - __bookorbit_discovery.status == 200
+              - __bookorbit_discovery.json.success | default(false) | bool
+              - (__bookorbit_discovery.json.issuer | default('')) == bookorbit_oidc_issuer
+            quiet: true
+            fail_msg: >-
+              BookOrbit could not verify OIDC discovery for {{ bookorbit_oidc_issuer }}
+              (HTTP {{ __bookorbit_discovery.status }}).
+              {% if __bookorbit_discovery.status == 400 and not (bookorbit_oidc_allow_local_issuers | bool) %}
+              If the issuer resolves to a private address inside the pod, enable
+              bookorbit_oidc_allow_local_issuers for this deployment.
+              {% else %}
+              Check pod DNS, TLS trust, and the discovery document's issuer.
+              {% endif %}
+
+        - name: Create the provider
+          when: __bookorbit_existing_provider.status == 404
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_provider_collection }}"
+            headers: "{{ __bookorbit_admin_headers }}"
+            method: POST
+            body_format: json
+            body: "{{ __bookorbit_provider_settings | combine({'slug': bookorbit_oidc_provider_slug}) }}"
+            status_code: 201
+          changed_when: true
+
+        - name: Update changed provider settings
+          when:
+            - __bookorbit_existing_provider.status == 200
+            - >-
+              (__bookorbit_provider_settings | dict2items
+               | difference(__bookorbit_existing_provider.json | dict2items)
+               | length) > 0
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_provider_url }}"
+            headers: "{{ __bookorbit_admin_headers }}"
+            method: PUT
+            body_format: json
+            body: "{{ __bookorbit_provider_settings }}"
+          changed_when: true
+
+        - name: Read existing OIDC group mappings
+          when: bookorbit_oidc_group_mappings | length > 0
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_provider_url }}/group-mappings"
+            headers: "{{ __bookorbit_admin_headers }}"
+          register: __bookorbit_group_mappings
+
+        - name: Create missing OIDC group mappings
+          vars:
+            __bookorbit_existing_groups: "{{ __bookorbit_group_mappings.json | map(attribute='oidcGroupClaim') | list }}"
+          when: item.key not in __bookorbit_existing_groups
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_provider_url }}/group-mappings"
+            headers: "{{ __bookorbit_admin_headers }}"
+            method: POST
+            body_format: json
+            body:
+              oidcGroupClaim: "{{ item.key }}"
+              permissionName: "{{ item.value }}"
+            status_code: 201
+          loop: "{{ bookorbit_oidc_group_mappings | dict2items }}"
+          changed_when: true
+
+        - name: Update changed OIDC group mappings
+          when:
+            - item.oidcGroupClaim in bookorbit_oidc_group_mappings
+            - item.permissionName != bookorbit_oidc_group_mappings[item.oidcGroupClaim]
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_provider_url }}/group-mappings/{{ item.id }}"
+            headers: "{{ __bookorbit_admin_headers }}"
+            method: PUT
+            body_format: json
+            body:
+              permissionName: "{{ bookorbit_oidc_group_mappings[item.oidcGroupClaim] }}"
+          loop: "{{ __bookorbit_group_mappings.json | default([]) }}"
+          changed_when: true
+      always:
+        - name: Revoke the automation session
+          ansible.builtin.uri:
+            url: "{{ __bookorbit_api }}/auth/sessions/{{ __bookorbit_session.json.sessionId }}"
+            headers: "{{ __bookorbit_admin_headers }}"
+            method: DELETE
+            status_code: 204

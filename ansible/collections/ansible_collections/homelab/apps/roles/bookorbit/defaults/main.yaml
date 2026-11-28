@@ -1,0 +1,19 @@
+---
+deploy_bookorbit: false
+bookorbit_public: false
+bookorbit_namespace: bookorbit
+bookorbit_resource_name: bookorbit
+bookorbit_kubeconfig: /etc/kubernetes/admin.conf
+bookorbit_hostname: "books.{{ internal_domain }}"
+bookorbit_image: ghcr.io/bookorbit/bookorbit:3.10.0
+bookorbit_postgres_image: ghcr.io/cloudnative-pg/postgresql:18-standard-trixie
+bookorbit_storage_class: piraeus-rwo-replicated
+bookorbit_data_size: 5Gi
+bookorbit_books_size: 20Gi
+bookorbit_database_size: 10Gi
+bookorbit_oidc_allow_local_issuers: false
+bookorbit_api_origin: "https://{{ bookorbit_hostname }}"
+bookorbit_oidc_provider_slug: oidc-provider
+bookorbit_oidc_provider_name: OpenID Connect
+bookorbit_oidc_auto_provision: false
+bookorbit_oidc_group_mappings: {}

@@ -1,0 +1,45 @@
+---
+- name: Validate shared BookOrbit enablement
+  ansible.builtin.include_role:
+    name: homelab.system.validate_shared_inventory
+  vars:
+    shared_inventory_variables:
+      - deploy_bookorbit
+      - bookorbit_public
+
+- name: Validate BookOrbit setup inputs
+  when: deploy_bookorbit | bool
+  run_once: true
+  block:
+    - name: Check required values in the secret bundle
+      ansible.builtin.assert:
+        that:
+          - (__secrets_bundle_dict | default({})).get(item) is string
+          - (__secrets_bundle_dict | default({})).get(item) | trim | length > 0
+        quiet: true
+        fail_msg: "Set a non-empty string for {{ item }} in the secret bundle."
+      loop:
+        - bookorbit_jwt_secret
+        - bookorbit_setup_bootstrap_token
+        - bookorbit_admin_username
+        - bookorbit_admin_name
+        - bookorbit_admin_email
+        - bookorbit_admin_password
+
+
+    - name: Check required OIDC settings
+      ansible.builtin.assert:
+        that:
+          - bookorbit_oidc_client_id is defined and bookorbit_oidc_client_id is string and bookorbit_oidc_client_id | trim | length > 0
+          - bookorbit_oidc_issuer is defined and bookorbit_oidc_issuer is string and bookorbit_oidc_issuer | trim | length > 0
+        quiet: true
+        fail_msg: "Pass non-empty bookorbit_oidc_client_id and bookorbit_oidc_issuer variables."
+
+- name: Deploy BookOrbit
+  ansible.builtin.import_tasks: deploy_bookorbit.yaml
+
+- name: Configure BookOrbit
+  ansible.builtin.import_tasks: configure_bookorbit.yaml
+
+- name: Undeploy BookOrbit
+  ansible.builtin.import_tasks: undeploy_bookorbit.yaml
