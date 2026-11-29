@@ -291,7 +291,7 @@
     repo: https://github.com/pvxe/nftables-geoip.git
     dest: /app/nftables-geoip/repo
     single_branch: true
-    version: master
+    version: 87239547814b242f9ae61c7ecfcc3487d35f7e9c
     force: true
 
 - name: Install packages
