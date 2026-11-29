@@ -65,10 +65,12 @@
 
     labels:
       traefik.enable: true
-      # TCP router for MQTT without TLS
-      traefik.tcp.routers.mqtt.rule: HostSNI(`*`)
-      traefik.tcp.routers.mqtt.entrypoints: mqtt
+      # Terminate client TLS at Traefik and use the existing broker backend.
+      traefik.tcp.routers.mqtt-tls.rule: HostSNI(`mqtt.{{ internal_domain }}`)
+      traefik.tcp.routers.mqtt-tls.entrypoints: mqtt-tls
+      traefik.tcp.routers.mqtt-tls.service: mqtt
       traefik.tcp.services.mqtt.loadbalancer.server.port: 1883
+      traefik.tcp.routers.mqtt-tls.tls.certresolver: letsencrypt
       # HTTP router for WebSocket
       traefik.http.routers.mqtt-websocket.rule: Host(`mqtt.{{ internal_domain }}`)
       traefik.http.routers.mqtt-websocket.entrypoints: websecure

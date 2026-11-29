@@ -9,7 +9,8 @@ homeassistant: true
 # Documentation: https://www.zigbee2mqtt.io/guide/configuration/mqtt.html
 mqtt:
   base_topic: zigbee2mqtt
-  server: mqtt://mqtt.{{ internal_domain }}:1883
+  server: mqtts://mqtt.{{ internal_domain }}:8883
+  reject_unauthorized: true
   user: admin
   password: {{ mqtt_admin_password }}
   client_id: 'zigbee2mqtt'

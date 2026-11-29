@@ -332,11 +332,14 @@
         name: homelab.apps.adguard
       become: true
       vars:
-        # Each dashboard must reach its own Traefik instance, not the gateway VIP.
+        # Dashboards and MQTT TLS use node-local Traefik listeners.
         adguard_dns_rewrites: >-
           {%- set records = [] -%}
           {%- for host in groups['home'] -%}
           {%- set _ = records.append({'domain': 'traefik-' ~ host ~ '.' ~ internal_domain, 'answer': hostvars[host].internal_ip}) -%}
+          {%- if hostvars[host].deploy_mqtt | default(false) | bool -%}
+          {%- set _ = records.append({'domain': 'mqtt.' ~ internal_domain, 'answer': hostvars[host].internal_ip}) -%}
+          {%- endif -%}
           {%- endfor -%}
           {{ records }}
       tags:

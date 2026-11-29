@@ -47,8 +47,8 @@ entryPoints:
         writeTimeout: 600
         idleTimeout: 600
 
-  mqtt:
-    address: :1883
+  mqtt-tls:
+    address: "{{ internal_ip_address }}:8883"
     transport:
       respondingTimeouts:
         readTimeout: 0
