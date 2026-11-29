@@ -45,11 +45,6 @@ home:
     network_dyn_dns_entry: "ingress"
     idp_deployment_type: "k8s" # Alternative is docker
     coder_deployment_type: "k8s" # Alternative is podman
-    # NOTE: The Terraform state for the IDP is stored locally in `/app/zitadel/conf/terraform`
-    # on the node executing the role (currently node2 where deploy_idp is true).
-    # In the future, if you shift the IDP deployment to another node, you must manually
-    # copy the `/app/zitadel/conf/terraform/terraform.tfstate` file to the new node to preserve state.
-    # Ideally the Terraform state should be on a location that is accessible by all nodes.
     ##### END Required for first setup #####
     ##### Deployment preferences defaults to false for safety #####
     deploy_sungrow_exporter: true
@@ -77,6 +72,7 @@ home:
     deploy_nut: false
     deploy_cloudflare_tunnel: false
     # Kubernetes Netbird Configuration
+    k8s_netbird_enabled: true
     k8s_netbird_deploy_exit_node: true
     k8s_netbird_deploy_jump_node: true
     k8s_netbird_deploy_dashboard: true

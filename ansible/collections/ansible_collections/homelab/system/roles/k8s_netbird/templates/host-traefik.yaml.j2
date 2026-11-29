@@ -1,6 +1,6 @@
 http:
   routers:
-{% if k8s_netbird_deploy_dashboard %}
+{% if k8s_netbird_deploy_dashboard | bool %}
     netbird-dashboard-k8s:
       rule: "Host(`netbird.{{ internal_domain }}`) && !PathPrefix(`/api`) && !PathPrefix(`/management.ManagementService/`) && !PathPrefix(`/signalexchange.SignalExchange/`) && !PathPrefix(`/relay`)"
       entryPoints:
@@ -14,7 +14,7 @@ http:
       priority: 20
 {% endif %}
 
-{% if k8s_netbird_deploy_signal %}
+{% if k8s_netbird_deploy_signal | bool %}
     netbird-signal-k8s:
       rule: "Host(`netbird.{{ internal_domain }}`) && PathPrefix(`/signalexchange.SignalExchange/`)"
       entryPoints:
@@ -28,7 +28,7 @@ http:
       priority: 60
 {% endif %}
 
-{% if k8s_netbird_deploy_management %}
+{% if k8s_netbird_deploy_management | bool %}
     netbird-mgmt-api-k8s:
       rule: "Host(`netbird.{{ internal_domain }}`) && PathPrefix(`/api`)"
       entryPoints:
@@ -54,7 +54,7 @@ http:
       priority: 50
 {% endif %}
 
-{% if k8s_netbird_deploy_relay %}
+{% if k8s_netbird_deploy_relay | bool %}
     netbird-relay-k8s:
       rule: "Host(`netbird.{{ internal_domain }}`) && PathPrefix(`/relay`)"
       entryPoints:

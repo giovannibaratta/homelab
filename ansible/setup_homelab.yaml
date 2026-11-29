@@ -275,6 +275,8 @@
               - ingress_auth_client_id
               - ingress_auth_client_secret
               - bookorbit_client_id
+              - netbird_client_id
+              - netbird_client_secret
           become: true
           tags: idp
 
@@ -302,12 +304,20 @@
       become: true
       tags: vpn
 
-    - name: Deploy Netbird K8s
-      when: deploy_idp | default(false) | bool
+    - name: Read published IdP outputs for Kubernetes NetBird
+      when: k8s_netbird_enabled | default(false) | bool
+      ansible.builtin.import_role:
+        name: homelab.system.s3_read_config
+      become: true
+      tags: k8s-netbird
+
+    - name: Reconcile NetBird on Kubernetes
       ansible.builtin.import_role:
         name: homelab.system.k8s_netbird
+      vars:
+        k8s_netbird_idp_client_id: "{{ (s3_read_config_outputs | default({})).get('netbird_client_id', '') }}"
+        k8s_netbird_idp_client_secret: "{{ (s3_read_config_outputs | default({})).get('netbird_client_secret', '') }}"
       become: true
-      ignore_errors: yes
       tags: k8s-netbird
 
     - ansible.builtin.import_role:

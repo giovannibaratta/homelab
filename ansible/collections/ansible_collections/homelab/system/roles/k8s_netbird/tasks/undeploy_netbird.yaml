@@ -1,0 +1,48 @@
+---
+- name: K8s NetBird | Remove disabled components
+  kubernetes.core.k8s:
+    state: absent
+    api_version: "{{ item.api_version }}"
+    kind: "{{ item.kind }}"
+    name: "netbird-{{ item.name }}"
+    namespace: "{{ k8s_netbird_namespace }}"
+  when: not (k8s_netbird_enabled | bool and item.enabled | bool)
+  loop_control:
+    label: "{{ item.kind }}/netbird-{{ item.name }}"
+  loop:
+    - { api_version: apps/v1, kind: Deployment, name: exit-node, enabled: "{{ k8s_netbird_deploy_exit_node | bool }}" }
+    - { api_version: v1, kind: Secret, name: exit-node-secret, enabled: "{{ k8s_netbird_deploy_exit_node | bool }}" }
+    - { api_version: apps/v1, kind: Deployment, name: jump-node, enabled: "{{ k8s_netbird_deploy_jump_node | bool }}" }
+    - { api_version: v1, kind: Secret, name: jump-node-secret, enabled: "{{ k8s_netbird_deploy_jump_node | bool }}" }
+    - { api_version: networking.k8s.io/v1, kind: Ingress, name: dashboard, enabled: "{{ k8s_netbird_deploy_dashboard | bool }}" }
+    - { api_version: v1, kind: Service, name: dashboard, enabled: "{{ k8s_netbird_deploy_dashboard | bool }}" }
+    - { api_version: apps/v1, kind: Deployment, name: dashboard, enabled: "{{ k8s_netbird_deploy_dashboard | bool }}" }
+    - { api_version: v1, kind: Secret, name: dashboard-secret, enabled: "{{ k8s_netbird_deploy_dashboard | bool }}" }
+    - { api_version: networking.k8s.io/v1, kind: Ingress, name: signal, enabled: "{{ k8s_netbird_deploy_signal | bool }}" }
+    - { api_version: v1, kind: Service, name: signal, enabled: "{{ k8s_netbird_deploy_signal | bool }}" }
+    - { api_version: apps/v1, kind: Deployment, name: signal, enabled: "{{ k8s_netbird_deploy_signal | bool }}" }
+    - { api_version: networking.k8s.io/v1, kind: Ingress, name: mgmt, enabled: "{{ k8s_netbird_deploy_management | bool }}" }
+    - { api_version: v1, kind: Service, name: mgmt, enabled: "{{ k8s_netbird_deploy_management | bool }}" }
+    - { api_version: apps/v1, kind: Deployment, name: mgmt, enabled: "{{ k8s_netbird_deploy_management | bool }}" }
+    - { api_version: v1, kind: Secret, name: mgmt-config, enabled: "{{ k8s_netbird_deploy_management | bool }}" }
+    - { api_version: networking.k8s.io/v1, kind: Ingress, name: relay, enabled: "{{ k8s_netbird_deploy_relay | bool }}" }
+    - { api_version: v1, kind: Service, name: relay, enabled: "{{ k8s_netbird_deploy_relay | bool }}" }
+    - { api_version: apps/v1, kind: Deployment, name: relay, enabled: "{{ k8s_netbird_deploy_relay | bool }}" }
+    - { api_version: apps/v1, kind: DaemonSet, name: coturn, enabled: "{{ k8s_netbird_deploy_coturn | bool }}" }
+    - { api_version: v1, kind: ConfigMap, name: coturn-config, enabled: "{{ k8s_netbird_deploy_coturn | bool }}" }
+    - { api_version: v1, kind: Secret, name: core-secrets, enabled: "{{ (k8s_netbird_deploy_management | bool) or (k8s_netbird_deploy_relay | bool) }}" }
+
+- name: K8s Netbird | Remove ad-hoc host Traefik router
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['all'] }}"
+  ansible.builtin.file:
+    path: /app/traefik/conf/dynamic/netbird-k8s.yaml
+    state: absent
+  when: not (k8s_netbird_enabled | bool and __k8s_netbird_http_enabled | bool)
+
+- name: K8s Netbird | Clean up legacy dashboard route file
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['all'] }}"
+  ansible.builtin.file:
+    path: /app/traefik/conf/dynamic/netbird-dashboard-k8s.yaml
+    state: absent

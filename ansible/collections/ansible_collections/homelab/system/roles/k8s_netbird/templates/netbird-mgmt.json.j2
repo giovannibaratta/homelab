@@ -40,7 +40,7 @@
   "HttpConfig": {
     "Address": "0.0.0.0:443",
     "AuthIssuer": "https://idp.{{ internal_domain }}",
-    "AuthAudience": "{{ vpn_netbird_idp_client_id }}",
+    "AuthAudience": "{{ k8s_netbird_idp_client_id }}",
     "AuthKeysLocation": "https://idp.{{ internal_domain }}/oauth/v2/keys",
     "AuthUserIDClaim": "",
     "CertFile": "",
@@ -54,7 +54,7 @@
       "Issuer": "https://idp.{{ internal_domain }}",
       "TokenEndpoint": "https://idp.{{ internal_domain }}/oauth/v2/token",
       "ClientID": "netbird",
-      "ClientSecret": "{{ vpn_netbird_idp_client_secret }}",
+      "ClientSecret": "{{ k8s_netbird_idp_client_secret }}",
       "GrantType": "client_credentials"
     },
     "ExtraConfig": {
@@ -68,10 +68,10 @@
   "DeviceAuthorizationFlow": {
     "Provider": "hosted",
     "ProviderConfig": {
-      "Audience": "{{ vpn_netbird_idp_client_id }}",
+      "Audience": "{{ k8s_netbird_idp_client_id }}",
       "AuthorizationEndpoint": "",
       "Domain": "",
-      "ClientID": "{{ vpn_netbird_idp_client_id }}",
+      "ClientID": "{{ k8s_netbird_idp_client_id }}",
       "ClientSecret": "",
       "TokenEndpoint": "https://idp.{{ internal_domain }}/oauth/v2/token",
       "DeviceAuthEndpoint": "https://idp.{{ internal_domain }}/oauth/v2/device_authorization",
@@ -82,8 +82,8 @@
   },
   "PKCEAuthorizationFlow": {
     "ProviderConfig": {
-      "Audience": "{{ vpn_netbird_idp_client_id }}",
-      "ClientID": "{{ vpn_netbird_idp_client_id }}",
+      "Audience": "{{ k8s_netbird_idp_client_id }}",
+      "ClientID": "{{ k8s_netbird_idp_client_id }}",
       "ClientSecret": "",
       "Domain": "",
       "AuthorizationEndpoint": "https://idp.{{ internal_domain }}/oauth/v2/authorize",

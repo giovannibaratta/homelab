@@ -2,6 +2,8 @@
 k8s_netbird_namespace: netbird
 k8s_netbird_storage_class: piraeus-rwo-replicated
 
+k8s_netbird_enabled: false
+
 # Component Toggles
 k8s_netbird_deploy_exit_node: true
 k8s_netbird_deploy_jump_node: true

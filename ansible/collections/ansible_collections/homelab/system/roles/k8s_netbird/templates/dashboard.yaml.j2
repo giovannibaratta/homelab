@@ -4,7 +4,7 @@ metadata:
   name: netbird-dashboard-secret
   namespace: {{ k8s_netbird_namespace }}
 stringData:
-  idp-client-secret: "{{ vpn_netbird_idp_client_secret }}"
+  idp-client-secret: "{{ k8s_netbird_idp_client_secret }}"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -30,9 +30,9 @@ spec:
             - name: NETBIRD_MGMT_GRPC_API_ENDPOINT
               value: "https://netbird.{{ internal_domain }}:443"
             - name: AUTH_AUDIENCE
-              value: "{{ vpn_netbird_idp_client_id }}"
+              value: "{{ k8s_netbird_idp_client_id }}"
             - name: AUTH_CLIENT_ID
-              value: "{{ vpn_netbird_idp_client_id }}"
+              value: "{{ k8s_netbird_idp_client_id }}"
             - name: AUTH_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
