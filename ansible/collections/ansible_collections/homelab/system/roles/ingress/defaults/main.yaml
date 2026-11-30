@@ -23,6 +23,8 @@ ingress_auth_client_secret: ""
 ingress_auth_allowed_emails: []
 
 # WAF Configuration
+# Rendered ModSecurity rules to load before CRS.
+ingress_waf_before_crs_rules: []
 # Available versions https://hub.docker.com/r/owasp/modsecurity-crs/tags
 ingress_waf_version: 4.30.0-nginx-202611190211
 # ModSecurity plugin version https://github.com/madebymode/traefik-modsecurity-plugin/releases

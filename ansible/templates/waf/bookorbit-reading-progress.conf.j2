@@ -1,0 +1,7 @@
+# Load before CRS. Traefik sets X-Forwarded-Host from the routed hostname
+# when the entrypoint does not trust incoming forwarded headers.
+# The WAF plugin uses its own loopback address in the upstream Host header.
+SecRule REQUEST_HEADERS:X-Forwarded-Host "@streq books.{{ internal_domain | lower }}" \
+    "id:10001,phase:1,pass,nolog,t:none,t:lowercase,chain"
+    SecRule REQUEST_URI "@streq /api/v1/reading-progress" "t:none,chain"
+        SecRule REQUEST_METHOD "@streq PUT" "t:none,ctl:ruleRemoveById=911100"

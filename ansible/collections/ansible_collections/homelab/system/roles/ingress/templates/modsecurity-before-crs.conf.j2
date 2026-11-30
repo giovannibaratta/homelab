@@ -1,0 +1,5 @@
+# Managed by Ansible. Loaded before OWASP CRS.
+{% for rule in ingress_waf_before_crs_rules %}
+
+{{ rule | trim }}
+{% endfor %}

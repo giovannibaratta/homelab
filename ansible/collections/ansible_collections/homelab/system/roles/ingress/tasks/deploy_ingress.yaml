@@ -253,6 +253,15 @@
       error_log ${ERRORLOG} ${LOGLEVEL};
   notify: Restart ModSecurity WAF service
 
+- name: Render ModSecurity rules to load before CRS
+  ansible.builtin.template:
+    src: modsecurity-before-crs.conf.j2
+    dest: /app/traefik/conf/modsecurity-waf/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
+    owner: "{{ modsecurity_user_result.uid }}"
+    group: "{{ modsecurity_user_result.group }}"
+    mode: "0644"
+  notify: Restart ModSecurity WAF service
+
 - name: Create ModSecurity WAF Quadlet
   containers.podman.podman_container:
     name: modsecurity-waf
@@ -280,6 +289,7 @@
     volumes:
       # Mount custom logging configuration and overwrite the existing one
       - "/app/traefik/conf/modsecurity-waf/logging.conf.template:/etc/nginx/templates/conf.d/logging.conf.template"
+      - "/app/traefik/conf/modsecurity-waf/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro"
 
     uidmap:
       - 0:{{ modsecurity_user_result.uid }}:1
