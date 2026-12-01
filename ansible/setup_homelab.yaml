@@ -442,6 +442,10 @@
         name: homelab.apps.media_server
       vars:
         media_server_media_dir: "{{ media_data_dir }}"
+        # NetBird routes arrive with the jump pod's IP from the Kubernetes pod CIDR.
+        media_server_jellyfin_local_networks:
+          - "{{ internal_network }}/{{ internal_network_netmask_length }}"
+          - "{{ kube_pods_subnet }}"
       become: true
       tags: media-server
 
