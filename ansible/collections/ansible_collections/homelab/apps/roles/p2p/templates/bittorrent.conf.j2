@@ -51,7 +51,8 @@ Session\DiskCacheSize=512
 # Longer TTL = fewer write operations = less competition with Plex for disk I/O
 Session\DiskCacheTTL=600
 Session\Encryption=1
-Session\ExcludedFileNames=*.exe,*.bat,*.cmd,*.com,*.pif,*.scr,*.vbs,*.js,*.jar,*.app,*.deb,*.rpm,*.dmg,*.pkg,*.msi,*.dll,*.sys,*.drv,*.ocx,*.cpl,*.inf,*.reg,*.ps1,*.psm1,*.psd1,*.ps1xml,*.psc1,*.sh,*.bash,*.zsh,*.fish,*.csh,*.tcsh,*.py,*.pl,*.rb,*.php,*.asp,*.aspx,*.jsp,*.html,*.htm,*.hta
+ExcludedFileNamesEnabled=true
+Session\ExcludedFileNames=*.exe,*.bat,*.cmd,*.com,*.pif,*.scr,*.vbs,*.js,*.jar,*.app,*.deb,*.rpm,*.dmg,*.pkg,*.msi,*.dll,*.sys,*.drv,*.ocx,*.cpl,*.inf,*.reg,*.ps1,*.psm1,*.psd1,*.ps1xml,*.psc1,*.sh,*.bash,*.zsh,*.fish,*.csh,*.tcsh,*.py,*.pl,*.rb,*.php,*.asp,*.aspx,*.jsp,*.html,*.htm,*.hta,*.lnk,*.rar,*.r[0-9][0-9],*.zip,*.zipx,*.7z,*.tar,*.gz,*.bz2,*.xz,*.iso
 # File handling optimization for large media libraries on HDD
 # FilePoolSize: Wiki default is 5000, reducing to 500 for conservative memory usage
 # Higher value reduces file system operations when handling large torrents
