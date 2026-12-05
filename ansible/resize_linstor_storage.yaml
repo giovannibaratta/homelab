@@ -1,0 +1,191 @@
+---
+- name: Grow an existing loop-backed LINSTOR thin pool online
+  hosts: kube_control_plane
+  gather_facts: false
+  become: true
+
+  environment:
+    LC_ALL: C
+    KUBECONFIG: /etc/kubernetes/admin.conf
+
+  vars:
+    kubectl: kubectl
+    target_image_bytes: "{{ linstor_backing_file_size_mb | int * 1048576 }}"
+    thin_pool_percent: 90
+    pool_path: "{{ linstor_volume_group }}/{{ linstor_thin_pool }}"
+
+  tasks:
+    - name: Require one existing loop-backed node and an explicit inventory target
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - linstor_node_enabled | default(false) | bool
+          - linstor_use_loopback | default(false) | bool
+          - linstor_backing_file_size_mb is defined
+          - linstor_backing_file_size_mb | int >= 1024
+          - linstor_backing_file_size_mb | int <= 204800
+        fail_msg: Select one loop-backed node with --limit and configure the backing image target in inventory.
+
+    - name: Inspect the existing backing image
+      ansible.builtin.stat:
+        path: "{{ linstor_backing_file_path }}"
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      register: image
+
+    - name: Check that the image can be grown safely
+      ansible.builtin.assert:
+        that:
+          - image.stat.exists
+          - image.stat.isreg
+          - image.stat.size | int <= target_image_bytes | int
+
+    - name: Identify the live loop device
+      ansible.builtin.command:
+        argv: [losetup, --list, --noheadings, --output, "NAME,OFFSET,SIZELIMIT", --associated, "{{ linstor_backing_file_path }}"]
+      register: loop_binding
+      changed_when: false
+      check_mode: false
+
+    - name: Require one whole-file loop mapping
+      ansible.builtin.assert:
+        that:
+          - loop_binding.stdout_lines | length == 1
+          - loop_binding.stdout.split()[1:] == ['0', '0']
+
+    - name: Record the loop device path
+      ansible.builtin.set_fact:
+        loop_device: "{{ loop_binding.stdout.split()[0] }}"
+
+    - name: Gather LVM facts for the backing physical volume
+      ansible.builtin.setup:
+        gather_subset: ['!all', '!min', hardware]
+        filter: ansible_lvm
+      register: storage_facts
+
+    - name: Inspect the existing thin pool
+      ansible.builtin.command:
+        argv: [lvs, --reportformat, json, --units, b, --nosuffix, -o, "lv_size,segtype,lv_attr", "{{ pool_path }}"]
+      register: pool_report
+      changed_when: false
+      check_mode: false
+
+    - name: Record the active pool state
+      ansible.builtin.set_fact:
+        pool: "{{ (pool_report.stdout | from_json).report[0].lv[0] }}"
+
+    - name: Verify the loop device and active pool
+      ansible.builtin.assert:
+        that:
+          - lvm.pvs is defined
+          - loop_device in lvm.pvs
+          - lvm.pvs[loop_device].vg == linstor_volume_group
+          - pool.segtype == 'thin-pool'
+          - pool.lv_attr[4] == 'a'
+      vars:
+        lvm: "{{ storage_facts.ansible_facts.ansible_lvm | default({}) }}"
+
+    - name: Read available space on the backing filesystem
+      ansible.builtin.command:
+        argv: [df, -B1, "--output=avail", "--", "{{ linstor_backing_file_path }}"]
+      register: backing_free
+      changed_when: false
+      check_mode: false
+
+    - name: Ensure the backing filesystem has space for the sparse image to fill
+      ansible.builtin.assert:
+        that:
+          - image.stat.blocks is defined
+          - backing_free.stdout_lines[-1] | trim | int > target_image_bytes | int - image.stat.blocks | int * 512
+
+    - name: Report the requested growth
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }} on {{ loop_device }}.
+          Image {{ image.stat.size | int // 1048576 }} → {{ linstor_backing_file_size_mb }} MiB.
+          Thin pool {{ '%.2f' | format(pool.lv_size | int / 1073741824) }} GiB → {{ thin_pool_percent }}% of the resized volume group.
+
+    - name: Check Kubernetes node readiness before resize
+      ansible.builtin.import_tasks: tasks/kubernetes_node_health.yaml
+
+    - name: Check Piraeus and LINSTOR replication health before resize
+      ansible.builtin.import_tasks: tasks/linstor_health.yaml
+
+    - name: Grow the backing image and thin pool
+      when: not ansible_check_mode
+      block:
+        - name: Extend the backing file without allowing truncation
+          ansible.builtin.command:
+            argv: [truncate, --no-create, --size, ">{{ target_image_bytes }}", "--", "{{ linstor_backing_file_path }}"]
+          when: image.stat.size | int < target_image_bytes | int
+
+        - name: Read the current loop device capacity
+          ansible.builtin.command:
+            argv: [blockdev, --getsize64, "{{ loop_device }}"]
+          register: loop_size
+          changed_when: false
+
+        - name: Refresh the loop device capacity
+          ansible.builtin.command:
+            argv: [losetup, --set-capacity, "{{ loop_device }}"]
+          when: loop_size.stdout | int < target_image_bytes | int
+
+        - name: Verify the refreshed loop device capacity
+          ansible.builtin.command:
+            argv: [blockdev, --getsize64, "{{ loop_device }}"]
+          register: refreshed_loop_size
+          changed_when: false
+          failed_when: refreshed_loop_size.rc != 0 or refreshed_loop_size.stdout | int != target_image_bytes | int
+
+        - name: Resize the LVM physical volume to match the loop device
+          community.general.lvg:
+            vg: "{{ linstor_volume_group }}"
+            pvs: "{{ loop_device }}"
+            pvresize: true
+            remove_extra_pvs: false
+
+        - name: Read volume-group extent counts after resizing the physical volume
+          ansible.builtin.command:
+            argv: [vgs, --reportformat, json, --units, b, --nosuffix, -o, "vg_extent_size,vg_extent_count,vg_free_count", "{{ linstor_volume_group }}"]
+          register: vg_report
+          changed_when: false
+
+        - name: Calculate the extent-aligned thin-pool target
+          ansible.builtin.set_fact:
+            target_pool_bytes: "{{ (vg.vg_extent_count | int * thin_pool_percent // 100) * (vg.vg_extent_size | int) }}"
+          vars:
+            vg: "{{ (vg_report.stdout | from_json).report[0].vg[0] }}"
+
+        - name: Check free extents before growing the pool
+          ansible.builtin.assert:
+            that:
+              - (vg.vg_free_count | int * vg.vg_extent_size | int) >= target_pool_bytes | int - pool.lv_size | int
+          vars:
+            vg: "{{ (vg_report.stdout | from_json).report[0].vg[0] }}"
+          when: pool.lv_size | int < target_pool_bytes | int
+
+        - name: Grow the active thin pool to the configured share of the volume group
+          community.general.lvol:
+            vg: "{{ linstor_volume_group }}"
+            thinpool: "{{ linstor_thin_pool }}"
+            size: "{{ thin_pool_percent }}%VG"
+            shrink: false
+          when: pool.lv_size | int < target_pool_bytes | int
+
+        - name: Verify the new thin-pool size and usage
+          ansible.builtin.command:
+            argv: [lvs, --noheadings, --units, b, --nosuffix, -o, "lv_size,data_percent,metadata_percent", "{{ pool_path }}"]
+          register: resized_pool
+          changed_when: false
+          failed_when: resized_pool.rc != 0 or resized_pool.stdout.split()[0] | int < target_pool_bytes | int
+
+        - name: Report the thin-pool size in bytes and data and metadata percentages
+          ansible.builtin.debug:
+            msg: "{{ resized_pool.stdout | trim }}"
+
+        - name: Check Kubernetes node readiness after resize
+          ansible.builtin.import_tasks: tasks/kubernetes_node_health.yaml
+
+        - name: Check Piraeus and LINSTOR replication health after resize
+          ansible.builtin.import_tasks: tasks/linstor_health.yaml

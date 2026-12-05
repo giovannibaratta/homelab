@@ -165,7 +165,7 @@ home:
       ##### Storage Configuration (Piraeus / Linstor) #####
       linstor_node_enabled: true
       linstor_use_loopback: true
-      linstor_backing_file_size_mb: 51200
+      linstor_backing_file_size_mb: 102400
       linstor_backing_file_path: /var/local/piraeus/linstor-backing.img
       ######
       deploy_cloudflare_tunnel: true
@@ -222,7 +222,7 @@ home:
       ##### Storage Configuration (Piraeus / Linstor) #####
       linstor_node_enabled: true
       linstor_use_loopback: true
-      linstor_backing_file_size_mb: 51200
+      linstor_backing_file_size_mb: 102400
       linstor_backing_file_path: /app/piraeus/linstor-backing.img
       ######
       deploy_cloudflare_tunnel: true
@@ -267,7 +267,7 @@ home:
       ##### Storage Configuration (Piraeus / Linstor) #####
       linstor_node_enabled: true
       linstor_use_loopback: true
-      linstor_backing_file_size_mb: 51200
+      linstor_backing_file_size_mb: 102400
       linstor_backing_file_path: /var/local/piraeus/linstor-backing.img
       ######
       deploy_cloudflare_tunnel: true

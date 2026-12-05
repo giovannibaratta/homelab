@@ -1,0 +1,74 @@
+---
+- name: Read Piraeus cluster status
+  ansible.builtin.command: "{{ kubectl }} get linstorcluster linstor -n piraeus-datastore -o json"
+  register: health_piraeus
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+- name: Verify Piraeus is available and its satellites are running
+  ansible.builtin.assert:
+    that:
+      - piraeus.status.conditions | selectattr('type', 'equalto', 'Available') | selectattr('status', 'equalto', 'True') | list | length == 1
+      - piraeus.status.conditions | selectattr('type', 'equalto', 'Configured') | selectattr('status', 'equalto', 'True') | list | length == 1
+      - piraeus.status.runningSatellites | int == piraeus.status.scheduledSatellites | int
+      - piraeus.status.runningSatellites | int == (groups['k8s_cluster'] | map('extract', hostvars) | selectattr('linstor_node_enabled', 'defined') | selectattr('linstor_node_enabled') | list | length)
+    fail_msg: "Piraeus is unavailable, unconfigured, or missing a satellite."
+    quiet: true
+  vars:
+    piraeus: "{{ health_piraeus.stdout | from_json }}"
+  run_once: true
+
+- name: Read LINSTOR satellite connections
+  ansible.builtin.command: >-
+    {{ kubectl }} exec -n piraeus-datastore deploy/linstor-controller
+    -c linstor-controller -- linstor --machine-readable node list
+  register: health_linstor_nodes
+  no_log: true
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+- name: Verify LINSTOR satellites are online
+  ansible.builtin.assert:
+    that:
+      - satellite | length == 1
+      - satellite[0].connection_status == 'ONLINE'
+    fail_msg: "LINSTOR satellite {{ item }} is missing or offline."
+    quiet: true
+  vars:
+    satellite: "{{ (health_linstor_nodes.stdout | from_json | first) | selectattr('name', 'equalto', item) | list }}"
+  loop: "{{ groups['k8s_cluster'] | map('extract', hostvars) | selectattr('linstor_node_enabled', 'defined') | selectattr('linstor_node_enabled') | map(attribute='inventory_hostname') | list }}"
+  run_once: true
+
+# Resource output contains DRBD secrets, so never display the raw response.
+- name: Read LINSTOR resource states
+  ansible.builtin.command: >-
+    {{ kubectl }} exec -n piraeus-datastore deploy/linstor-controller
+    -c linstor-controller -- linstor --machine-readable resource list
+  register: health_resources
+  no_log: true
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+- name: Keep only the LINSTOR fields needed for checks
+  ansible.builtin.set_fact:
+    health_resource_volumes: "{{ (health_resources.stdout | from_json | first) | community.general.json_query('[].{name: name, node_name: node_name, volumes: volumes}') }}"
+  no_log: true
+  run_once: true
+
+- name: Verify LINSTOR volumes are synchronized
+  ansible.builtin.assert:
+    that:
+      - volume.state.disk_state in ['UpToDate', 'Diskless']
+      - volume.state.replication_states | default({}) | length > 0
+      - volume.state.replication_states | default({}) | dict2items | rejectattr('value.replication_state', 'equalto', 'Established') | list | length == 0
+    fail_msg: "LINSTOR resource {{ item.0.name }} on {{ item.0.node_name }} has disk state {{ volume.state.disk_state | default('unknown') }} or is not synchronized."
+    quiet: true
+  vars:
+    volume: "{{ item.1 }}"
+  loop: "{{ health_resource_volumes | subelements('volumes') }}"
+  loop_control:
+    label: "{{ item.0.name }} on {{ item.0.node_name }} volume {{ item.1.volume_number }}"
+  run_once: true

@@ -23,5 +23,6 @@
     # We allocate 90% of the VG to the thin pool. The remaining 10% is left
     # unallocated, which is required by LVM for metadata allocation and snapshots.
     size: 90%VG
+    shrink: false
     opts: "--thinpool {{ linstor_thin_pool }}"
   become: true

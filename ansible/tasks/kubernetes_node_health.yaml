@@ -1,0 +1,20 @@
+---
+- name: Read Kubernetes nodes
+  ansible.builtin.command: "{{ kubectl }} get nodes -o json"
+  register: health_nodes
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+- name: Verify expected Kubernetes nodes exist and are ready and schedulable
+  ansible.builtin.assert:
+    that:
+      - item in (health_nodes.stdout | from_json)['items'] | map(attribute='metadata.name') | list
+      - node.status.conditions | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length == 1
+      - not (node.spec.unschedulable | default(false) | bool)
+    fail_msg: "{{ item }} is missing, not Ready, or cordoned."
+    quiet: true
+  vars:
+    node: "{{ ((health_nodes.stdout | from_json)['items'] | selectattr('metadata.name', 'equalto', item) | list | first) | default({}) }}"
+  loop: "{{ groups['k8s_cluster'] }}"
+  run_once: true
