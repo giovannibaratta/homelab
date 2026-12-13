@@ -6,3 +6,10 @@ ansible/.ansible
 __pycache__
 ansible/.tmp/
 ansible/.ansible-syntax
+coverage-ledger.json
+architecture.md
+FINDINGS-DETAIL.md
+NEEDS-VALIDATION.md
+REPORT.md
+run-metadata.json
+findings.json
