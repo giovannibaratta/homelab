@@ -1,0 +1,15 @@
+# Load before CRS. Traefik sets X-Forwarded-Host from the routed hostname
+# when the entrypoint does not trust incoming forwarded headers.
+# The WAF plugin uses its own loopback address in the upstream Host header.
+#
+# CrowdSec agents push alerts and usage metrics to the central LAPI as
+# gzip-compressed JSON (Content-Encoding: gzip). ModSecurity cannot parse a
+# compressed body, so REQBODY_ERROR is always set and rule 200002 denies the
+# request with 400; rule 920450 also scores the restricted Content-Encoding
+# header. The body is uninspectable either way, so remove both rules for LAPI
+# API POSTs only — every other route keeps the full CRS.
+
+SecRule REQUEST_HEADERS:X-Forwarded-Host "@streq crowdsec.{{ internal_domain | lower }}" \
+    "id:10002,phase:1,pass,nolog,t:none,t:lowercase,chain"
+    SecRule REQUEST_URI "@beginsWith /v1/" "t:none,chain"
+        SecRule REQUEST_METHOD "@streq POST" "t:none,ctl:ruleRemoveById=200002,ctl:ruleRemoveById=920450"

@@ -16,6 +16,9 @@ crowdsec_metrics_port: 6060
 crowdsec_lapi_port: 18081
 crowdsec_collections:
   - crowdsecurity/traefik
+  # linux pulls in sshd + whitelist-good-actors and the syslog/geoip/dateparse
+  # parsers that consume the auth.log feed (acquis type: syslog).
+  - crowdsecurity/linux
 crowdsec_environment:
   DISABLE_ONLINE_API: "true"
   DISABLE_LOCAL_API: "false"
