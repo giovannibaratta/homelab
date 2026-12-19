@@ -1,0 +1,19 @@
+---
+# Removes the LAPI workload but keeps the namespace and the CloudNativePG
+# cluster (decisions are evidence; PVCs must not be cascade-deleted).
+# Full teardown including the database is a manual operation.
+- name: Undeploy central CrowdSec LAPI
+  when: not (deploy_crowdsec_lapi | default(false) | bool)
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Remove central LAPI manifests
+      kubernetes.core.k8s:
+        state: absent
+        definition: "{{ lookup('template', 'k8s/' ~ item) | from_yaml_all }}"
+      loop:
+        - ingressroute.yaml.j2
+        - lapi-service.yaml.j2
+        - lapi-deployment.yaml.j2
+        - lapi-secret.yaml.j2

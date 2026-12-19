@@ -1,0 +1,34 @@
+api_url: "{{ crowdsec_bouncer_api_url }}"
+api_key: "{{ __crowdsec_bouncer_api_key }}"
+
+mode: nftables
+update_frequency: 10s
+
+# stdout so the logs land in journald (journalctl -u crowdsec-firewall-bouncer).
+log_mode: stdout
+log_level: info
+
+deny_action: DROP
+deny_log: false
+supported_decisions_types:
+  - ban
+
+# The bouncer owns these tables/chains; the Ansible-managed nftables ruleset only
+# ever deletes its own, so both coexist across reloads and reboots.
+nftables:
+  ipv4:
+    enabled: true
+    set-only: false
+    table: "{{ crowdsec_bouncer_nft_table }}"
+    chain: "{{ crowdsec_bouncer_nft_chain }}"
+    priority: -10
+  ipv6:
+    enabled: true
+    set-only: false
+    table: "{{ crowdsec_bouncer_nft_table_v6 }}"
+    chain: "{{ crowdsec_bouncer_nft_chain_v6 }}"
+    priority: -10
+
+nftables_hooks:
+  - input
+  - forward

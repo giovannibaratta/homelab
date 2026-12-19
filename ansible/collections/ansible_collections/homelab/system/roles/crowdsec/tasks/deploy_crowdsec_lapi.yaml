@@ -1,0 +1,189 @@
+---
+- name: Deploy central CrowdSec LAPI
+  when: deploy_crowdsec_lapi | default(false) | bool
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Validate central LAPI secrets are defined
+      ansible.builtin.assert:
+        that:
+          - crowdsec_db_password is defined
+          - crowdsec_db_password | length > 0
+          - crowdsec_lapi_machine_password is defined
+          - crowdsec_lapi_machine_password | length > 0
+          - crowdsec_lapi_admin_password is defined
+          - crowdsec_lapi_admin_password | length > 0
+          - not (crowdsec_capi_enabled | default(false) | bool) or (crowdsec_console_enroll_key is defined and crowdsec_console_enroll_key | length > 0)
+        fail_msg: >-
+          deploy_crowdsec_lapi requires crowdsec_db_password,
+          crowdsec_lapi_machine_password and crowdsec_lapi_admin_password
+          to be defined; crowdsec_capi_enabled
+          additionally requires crowdsec_console_enroll_key (Console enroll key).
+      no_log: true
+
+    - name: Apply central CrowdSec LAPI manifests
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'k8s/' ~ item) | from_yaml_all }}"
+      loop:
+        - namespace.yaml.j2
+        - lapi-config-pvc.yaml.j2
+        - lapi-secret.yaml.j2
+        - lapi-deployment.yaml.j2
+        - lapi-service.yaml.j2
+        - ingressroute.yaml.j2
+
+    - name: Wait for the central LAPI pod to be ready
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        label_selectors:
+          - app.kubernetes.io/name=crowdsec-lapi
+      register: __crowdsec_lapi_pods
+      # Any ready pod counts: after a recreate the terminating old pod can still
+      # be listed next to the new one.
+      until: >-
+        __crowdsec_lapi_pods.resources | default([])
+        | selectattr('status.phase', 'equalto', 'Running')
+        | map(attribute='status.containerStatuses', default=[]) | flatten
+        | selectattr('ready', 'equalto', true) | list | length > 0
+      retries: 30
+      delay: 10
+
+    # Newest ready pod: the readiness probe already proves /health answers, so
+    # this is the pod to run cscli in.
+    - name: Record the ready central LAPI pod
+      ansible.builtin.set_fact:
+        __crowdsec_lapi_pod: "{{ item.metadata.name }}"
+      loop: "{{ __crowdsec_lapi_pods.resources | sort(attribute='metadata.creationTimestamp') }}"
+      when:
+        - item.metadata.deletionTimestamp is not defined
+        - item.status.containerStatuses | default([]) | selectattr('ready', 'equalto', true) | list | length > 0
+
+    # Machines and bouncers are not managed over the LAPI HTTP API: /v1 only
+    # exposes watchers, alerts, decisions and allowlists. cscli talks to the
+    # database directly, so the role runs it inside the pod.
+    - name: List registered machines on the central LAPI
+      kubernetes.core.k8s_exec:
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        pod: "{{ __crowdsec_lapi_pod }}"
+        container: crowdsec-lapi
+        command: cscli machines list -o json
+      register: __crowdsec_machines_list
+      changed_when: false
+
+    - name: Collect agent hosts
+      ansible.builtin.set_fact:
+        __crowdsec_agent_hosts: "{{ __crowdsec_agent_hosts | default([]) + [item] }}"
+      loop: "{{ groups['all'] }}"
+      when: hostvars[item].deploy_crowdsec | default(false) | bool
+
+    - name: Register agents as machines on the central LAPI
+      kubernetes.core.k8s_exec:
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        pod: "{{ __crowdsec_lapi_pod }}"
+        container: crowdsec-lapi
+        # -f /dev/null: register the machine only, do not write local credentials
+        command: >-
+          cscli machines add {{ item }} --password {{ crowdsec_lapi_machine_password }} --force -f /dev/null
+      loop: "{{ __crowdsec_agent_hosts | default([]) }}"
+      when: >-
+        item not in (__crowdsec_machines_list.stdout | default('[]', true) | from_json
+        | map(attribute='machineId') | list)
+      no_log: true
+
+    # One shared bouncer for all gateway hosts: the LAPI generates the API key
+    # once at creation, so it is persisted in a single-key Secret.
+    - name: Read existing bouncer key secret
+      kubernetes.core.k8s_info:
+        kind: Secret
+        name: crowdsec-bouncer-key
+        namespace: "{{ crowdsec_lapi_namespace }}"
+      register: __crowdsec_bouncer_key_secret
+
+    - name: Set existing bouncer key fact
+      ansible.builtin.set_fact:
+        __crowdsec_bouncer_api_key: >-
+          {{ (__crowdsec_bouncer_key_secret.resources | default([]) | first).data['api-key'] | default('') | b64decode }}
+      when: (__crowdsec_bouncer_key_secret.resources | default([])) | length > 0
+      no_log: true
+
+    - name: List registered bouncers on the central LAPI
+      kubernetes.core.k8s_exec:
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        pod: "{{ __crowdsec_lapi_pod }}"
+        container: crowdsec-lapi
+        command: cscli bouncers list -o json
+      register: __crowdsec_bouncers_list
+      changed_when: false
+
+    # Only the hash of the API key is stored in the database, so a bouncer whose
+    # key was never persisted cannot be reused: drop it and recreate it below.
+    - name: Remove a shared bouncer whose key was not persisted
+      kubernetes.core.k8s_exec:
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        pod: "{{ __crowdsec_lapi_pod }}"
+        container: crowdsec-lapi
+        command: cscli bouncers delete {{ crowdsec_bouncer_name }} --ignore-missing
+      when:
+        - crowdsec_bouncer_name in (__crowdsec_bouncers_list.stdout | default('[]', true) | from_json | map(attribute='name') | list)
+        - __crowdsec_bouncer_api_key | default('') | length == 0
+      no_log: true
+
+    - name: List registered bouncers after the cleanup
+      kubernetes.core.k8s_exec:
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        pod: "{{ __crowdsec_lapi_pod }}"
+        container: crowdsec-lapi
+        command: cscli bouncers list -o json
+      register: __crowdsec_bouncers_final
+      changed_when: false
+
+    - name: Register the shared bouncer with its stored key
+      kubernetes.core.k8s_exec:
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        pod: "{{ __crowdsec_lapi_pod }}"
+        container: crowdsec-lapi
+        command: cscli bouncers add {{ crowdsec_bouncer_name }} -k {{ __crowdsec_bouncer_api_key }} -o raw
+      when:
+        - crowdsec_bouncer_name not in (__crowdsec_bouncers_final.stdout | default('[]', true) | from_json | map(attribute='name') | list)
+        - __crowdsec_bouncer_api_key | default('') | length > 0
+      no_log: true
+
+    - name: Register the shared bouncer and capture its generated key
+      kubernetes.core.k8s_exec:
+        namespace: "{{ crowdsec_lapi_namespace }}"
+        pod: "{{ __crowdsec_lapi_pod }}"
+        container: crowdsec-lapi
+        command: cscli bouncers add {{ crowdsec_bouncer_name }} -o raw
+      when:
+        - crowdsec_bouncer_name not in (__crowdsec_bouncers_final.stdout | default('[]', true) | from_json | map(attribute='name') | list)
+        - __crowdsec_bouncer_api_key | default('') | length == 0
+      register: __crowdsec_bouncer_add
+      no_log: true
+
+    # `cscli bouncers add -o raw` prints nothing but the key, so the output is
+    # the secret to persist.
+    - name: Set new bouncer key fact
+      ansible.builtin.set_fact:
+        __crowdsec_bouncer_api_key: "{{ __crowdsec_bouncer_add.stdout | trim }}"
+      when: >-
+        not (__crowdsec_bouncer_add.skipped | default(false)) and
+        (__crowdsec_bouncer_add.stdout | default('') | trim | length > 0)
+      no_log: true
+
+    - name: Apply bouncer key secret
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: crowdsec-bouncer-key
+            namespace: "{{ crowdsec_lapi_namespace }}"
+          type: Opaque
+          stringData:
+            api-key: "{{ __crowdsec_bouncer_api_key | default('') }}"
+      when: (__crowdsec_bouncer_api_key | default('') | length > 0)
+      no_log: true

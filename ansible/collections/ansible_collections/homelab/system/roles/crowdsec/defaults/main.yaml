@@ -1,6 +1,6 @@
 ---
 deploy_crowdsec: false
-crowdsec_version: v1.8.1
+crowdsec_version: v1.8.3
 crowdsec_container_user: crowdsec
 crowdsec_network_name: crowdsec
 crowdsec_config_dir: /app/crowdsec/conf
@@ -44,3 +44,79 @@ crowdsec_config_override:
     flush:
       max_age: 7d
       max_items: 10000
+
+# --- Central LAPI on Kubernetes + firewall bouncer (ban mode) ---
+deploy_crowdsec_lapi: false
+deploy_crowdsec_bouncer: false
+
+crowdsec_lapi_namespace: crowdsec
+crowdsec_lapi_deployment_name: crowdsec-lapi
+# /etc/crowdsec is a PVC: the CAPI/Console credentials and the in-pod cscli
+# credentials live there, and regenerating them on every restart enrolls the LAPI
+# as a new watcher each time. Decisions live in PostgreSQL, so the claim stays
+# small. The class must be node-independent (local-storage PVs are pinned to a
+# node and would strand the pod), hence the replicated class like the other apps.
+crowdsec_lapi_config_pvc_name: "{{ crowdsec_lapi_deployment_name }}-config"
+crowdsec_lapi_config_storage_class: piraeus-rwo-replicated
+crowdsec_lapi_config_storage_size: 1Gi
+# Container-side LAPI port (distinct from crowdsec_lapi_port, the host-published
+# port of the per-node agent LAPI).
+crowdsec_lapi_container_port: 8080
+crowdsec_lapi_metrics_port: 6060
+crowdsec_lapi_domain: "crowdsec.{{ internal_domain }}"
+# Public-ish reachability for the consumers of the LAPI: the per-node agents
+# (lapi-credentials.yaml.j2 -> api.client.url) and the firewall bouncer
+# (bouncer-config.yaml.j2 -> api_url). The path is host Traefik -> k8s ingress
+# web entrypoint -> ClusterIP service, so the ingress role must have rendered
+# the k8s-internal-crowdsec router for this host.
+crowdsec_lapi_url: "https://{{ crowdsec_lapi_domain }}"
+# Admin credentials of the central LAPI itself (HTTP basic auth on the API).
+# The password has no default on purpose: it must come from the Bitwarden
+# secret bundle and is asserted when deploy_crowdsec_lapi is true.
+crowdsec_lapi_admin_login: crowdsec-admin
+
+# Console/CAPI enrollment of the central LAPI via an enroll key — env-based
+# (ENROLL_KEY), so the image entrypoint enrolls on every pod start and the
+# derived online_api_credentials.yaml needs no persisting. Off by default:
+# enabling shares this instance's alerts with CrowdSec's cloud. Get the key
+# from the CrowdSec Console UI and store it in the Bitwarden bundle as
+# crowdsec_console_enroll_key (no default — asserted when enabled).
+crowdsec_capi_enabled: false
+crowdsec_console_enroll_instance_name: "homelab-k8s"
+crowdsec_console_enroll_tags: "k8s homelab"
+
+# Central LAPI database: the crowdsec-db CloudNativePG cluster is declared in
+# install_kubernetes.yaml (homelab.system.k8s_db), alongside the other app
+# databases. These values only build the in-cluster service DNS name.
+# crowdsec_db_password and crowdsec_lapi_machine_password have no default on
+# purpose: they must come from the Bitwarden secret bundle and the role
+# asserts they are defined when deploy_crowdsec_lapi is true.
+crowdsec_db_cluster_name: crowdsec-db
+crowdsec_db_name: crowdsec
+crowdsec_db_user: crowdsec
+# In-cluster access uses the rw ClusterIP service; the -lb LoadBalancer service
+# is for host/external access.
+crowdsec_db_service: "{{ crowdsec_db_cluster_name }}-rw.cnpg-clusters.svc.cluster.local"
+crowdsec_db_port: 5432
+
+# Firewall bouncer (only on hosts with network_gateway_role, i.e. the VRRP pair).
+# One shared bouncer entry on the central LAPI for all gateway hosts.
+# Installed from the CrowdSec apt repository
+crowdsec_bouncer_name: homelab-gateways
+crowdsec_bouncer_version: "0.0.38"
+crowdsec_bouncer_package: crowdsec-firewall-bouncer-nftables
+crowdsec_bouncer_apt_key_url: https://packagecloud.io/crowdsec/crowdsec/gpgkey
+crowdsec_bouncer_apt_keyring_path: /usr/share/keyrings/crowdsec_crowdsec-archive-keyring.gpg
+crowdsec_bouncer_apt_repo: >-
+  deb [signed-by={{ crowdsec_bouncer_apt_keyring_path }}]
+  https://packagecloud.io/crowdsec/crowdsec/any/ any main
+crowdsec_bouncer_apt_repo_filename: crowdsec_crowdsec
+# Path used by the packaged systemd unit.
+crowdsec_bouncer_config_dir: /etc/crowdsec/bouncers
+crowdsec_bouncer_config_path: "{{ crowdsec_bouncer_config_dir }}/crowdsec-firewall-bouncer.yaml"
+crowdsec_bouncer_api_url: "{{ crowdsec_lapi_url }}"
+# Dedicated nftables table/chain; the Ansible-managed rules never flush these.
+crowdsec_bouncer_nft_table: crowdsec
+crowdsec_bouncer_nft_chain: crowdsec-chain
+crowdsec_bouncer_nft_table_v6: crowdsec6
+crowdsec_bouncer_nft_chain_v6: crowdsec6-chain

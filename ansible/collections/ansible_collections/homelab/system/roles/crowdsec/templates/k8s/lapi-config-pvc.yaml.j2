@@ -1,0 +1,23 @@
+# Config persistence for the central LAPI: /etc/crowdsec holds the CAPI and
+# Console credentials (online_api_credentials.yaml, console.yaml) and the in-pod
+# cscli credentials, which are generated at container start and would otherwise
+# be re-registered on every restart. Decisions live in PostgreSQL, so this volume
+# stays tiny.
+#
+# The class must be node-independent: local-storage PVs carry a node affinity and
+# would strand the pod on reschedule, so use the replicated class.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ crowdsec_lapi_config_pvc_name }}
+  namespace: {{ crowdsec_lapi_namespace }}
+  labels:
+    app.kubernetes.io/name: crowdsec-lapi
+    app.kubernetes.io/part-of: crowdsec
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ crowdsec_lapi_config_storage_class }}
+  resources:
+    requests:
+      storage: {{ crowdsec_lapi_config_storage_size }}

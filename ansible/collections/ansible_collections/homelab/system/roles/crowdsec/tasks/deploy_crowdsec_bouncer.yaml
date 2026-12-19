@@ -1,0 +1,75 @@
+- name: Deploy CrowdSec firewall bouncer
+  when: >-
+    (deploy_crowdsec_bouncer | default(false) | bool) and
+    (network_gateway_role | default('') != '')
+  environment:
+    K8S_AUTH_KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Read the shared bouncer API key from the central LAPI secret
+      kubernetes.core.k8s_info:
+        kind: Secret
+        name: crowdsec-bouncer-key
+        namespace: "{{ crowdsec_lapi_namespace }}"
+      register: __crowdsec_bouncer_key_secret
+
+    - name: Require the bouncer key to exist on the cluster
+      ansible.builtin.assert:
+        that:
+          - (__crowdsec_bouncer_key_secret.resources | default([])) | length > 0
+          - __crowdsec_bouncer_key_secret.resources[0].data['api-key'] | default('') | length > 0
+        fail_msg: >-
+          crowdsec-bouncer-key is missing or empty in namespace
+          {{ crowdsec_lapi_namespace }}: deploy the central LAPI first
+          (deploy_crowdsec_lapi) so it can create the shared bouncer key.
+
+    - name: Set bouncer API key fact
+      ansible.builtin.set_fact:
+        __crowdsec_bouncer_api_key: >-
+          {{ (__crowdsec_bouncer_key_secret.resources | first).data['api-key'] | b64decode }}
+      no_log: true
+
+    - name: Install the CrowdSec apt signing key
+      ansible.builtin.apt_key:
+        url: "{{ crowdsec_bouncer_apt_key_url }}"
+        keyring: "{{ crowdsec_bouncer_apt_keyring_path }}"
+        state: present
+
+    - name: Add the CrowdSec apt repository
+      ansible.builtin.apt_repository:
+        repo: "{{ crowdsec_bouncer_apt_repo }}"
+        filename: "{{ crowdsec_bouncer_apt_repo_filename }}"
+        state: present
+
+    - name: Install the firewall bouncer package
+      ansible.builtin.apt:
+        name: "{{ crowdsec_bouncer_package }}={{ crowdsec_bouncer_version }}"
+        state: present
+        update_cache: true
+        # allows rolling the pin back, not just forward
+        allow_downgrade: true
+
+    - name: Ensure the bouncer configuration directory exists
+      ansible.builtin.file:
+        path: "{{ crowdsec_bouncer_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Write firewall bouncer configuration
+      ansible.builtin.template:
+        src: bouncer-config.yaml.j2
+        dest: "{{ crowdsec_bouncer_config_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Restart CrowdSec firewall bouncer
+
+    - name: Apply bouncer handlers
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start the firewall bouncer
+      ansible.builtin.systemd_service:
+        name: crowdsec-firewall-bouncer.service
+        state: started
+        enabled: true

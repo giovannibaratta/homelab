@@ -187,6 +187,12 @@
             username: "sungrow_exporter"
             password: "{{ sungrow_exporter_db_password }}"
             backup_enabled: true
+          - name: crowdsec-db
+            database: crowdsec
+            storage_size: "5Gi"
+            username: crowdsec
+            password: "{{ crowdsec_db_password }}"
+            backup_enabled: false
 
     - name: Deploy CloudNativePG Clusters (Zitadel Namespace)
       ansible.builtin.import_role:

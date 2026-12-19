@@ -1,0 +1,15 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: crowdsec-lapi
+  namespace: {{ crowdsec_lapi_namespace }}
+spec:
+  entryPoints:
+    - web
+    - websecure
+  routes:
+    - match: Host(`{{ crowdsec_lapi_domain }}`)
+      kind: Rule
+      services:
+        - name: crowdsec-lapi
+          port: {{ crowdsec_lapi_container_port }}

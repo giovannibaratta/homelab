@@ -1,10 +1,32 @@
 ---
-- name: Determine if CrowdSec is enabled
+- name: Determine if any CrowdSec component is enabled
   ansible.builtin.set_fact:
-    __crowdsec_any_enabled: "{{ deploy_crowdsec | default(false) | bool }}"
+    __crowdsec_any_enabled: >-
+      {{ (deploy_crowdsec | default(false) | bool)
+         or (deploy_crowdsec_lapi | default(false) | bool)
+         or (deploy_crowdsec_bouncer | default(false) | bool) }}
 
-- name: Deploy CrowdSec
+- name: Deploy central CrowdSec LAPI
+  # First: agents are switched to the remote LAPI below, so the LAPI must be
+  # up and the machines registered before deploy_crowdsec.yaml restarts them.
+  # Runs once on the first kube_control_plane host; skipped on the other hosts.
+  ansible.builtin.import_tasks: deploy_crowdsec_lapi.yaml
+
+- name: Deploy CrowdSec agents
   ansible.builtin.import_tasks: deploy_crowdsec.yaml
 
-- name: Undeploy CrowdSec
+- name: Deploy CrowdSec firewall bouncer
+  ansible.builtin.import_tasks: deploy_crowdsec_bouncer.yaml
+
+- name: Undeploy CrowdSec firewall bouncer
+  # Teardown is the exact reverse of the deploy order above
+  # (LAPI -> agents -> bouncer): the bouncer depends on the LAPI, and the
+  # agents push to the LAPI, so stop the bouncer and the agents while the
+  # LAPI is still up, and remove the LAPI last.
+  ansible.builtin.import_tasks: undeploy_crowdsec_bouncer.yaml
+
+- name: Undeploy CrowdSec agents
   ansible.builtin.import_tasks: undeploy_crowdsec.yaml
+
+- name: Undeploy central CrowdSec LAPI
+  ansible.builtin.import_tasks: undeploy_crowdsec_lapi.yaml

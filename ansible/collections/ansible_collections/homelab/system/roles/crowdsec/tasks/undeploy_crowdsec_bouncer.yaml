@@ -1,0 +1,37 @@
+---
+- name: Remove disabled CrowdSec firewall bouncer
+  when: not (deploy_crowdsec_bouncer | default(false) | bool)
+  block:
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Stop and disable the firewall bouncer
+      ansible.builtin.systemd_service:
+        name: crowdsec-firewall-bouncer.service
+        state: stopped
+        enabled: false
+      when: >-
+        'crowdsec-firewall-bouncer.service' in ansible_facts.services and
+        ansible_facts.services['crowdsec-firewall-bouncer.service'].get('status', '') != 'not-found'
+
+    - name: Remove the firewall bouncer package
+      ansible.builtin.apt:
+        name: "{{ crowdsec_bouncer_package }}"
+        state: absent
+        purge: true
+
+    - name: Remove the bouncer configuration
+      ansible.builtin.file:
+        path: "{{ crowdsec_bouncer_config_dir }}"
+        state: absent
+
+    - name: Remove the CrowdSec apt repository
+      ansible.builtin.apt_repository:
+        repo: "{{ crowdsec_bouncer_apt_repo }}"
+        filename: "{{ crowdsec_bouncer_apt_repo_filename }}"
+        state: absent
+
+    - name: Remove the CrowdSec apt signing key
+      ansible.builtin.file:
+        path: "{{ crowdsec_bouncer_apt_keyring_path }}"
+        state: absent

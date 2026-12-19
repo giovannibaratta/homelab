@@ -152,6 +152,16 @@
         - acquis.yaml
       notify: Restart CrowdSec service
 
+    - name: Write CrowdSec LAPI client credentials for the central LAPI
+      ansible.builtin.template:
+        src: lapi-credentials.yaml.j2
+        dest: "{{ crowdsec_config_dir }}/local_api_credentials.yaml"
+        owner: "{{ crowdsec_user_result.uid }}"
+        group: "{{ crowdsec_log_group }}"
+        mode: "0600"
+      when: deploy_crowdsec_lapi | default(false) | bool
+      notify: Restart CrowdSec service
+
     - name: Create CrowdSec Quadlet
       containers.podman.podman_container:
         name: crowdsec
@@ -161,7 +171,12 @@
         publish:
           - "127.0.0.1:{{ crowdsec_lapi_port }}:8080"
           - "{{ crowdsec_metrics_address }}:{{ crowdsec_metrics_port }}:6060"
-        env: "{{ crowdsec_environment | combine({'COLLECTIONS': crowdsec_collections | join(' '), 'CUSTOM_HOSTNAME': inventory_hostname}) }}"
+        env: >-
+          {{ crowdsec_environment | combine({
+            'COLLECTIONS': crowdsec_collections | join(' '),
+            'CUSTOM_HOSTNAME': inventory_hostname,
+            'DISABLE_LOCAL_API': ('true' if (deploy_crowdsec_lapi | default(false) | bool) else 'false')
+          }) }}
         volumes:
           - "{{ crowdsec_config_dir }}:/etc/crowdsec"
           - "{{ crowdsec_data_dir }}:/var/lib/crowdsec/data"
