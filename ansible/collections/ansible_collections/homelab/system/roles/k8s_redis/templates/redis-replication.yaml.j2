@@ -38,8 +38,7 @@ spec:
         cpu: "{{ k8s_redis_limits_cpu }}"
         memory: "{{ k8s_redis_limits_memory }}"
   redisConfig:
-    maxmemory: "{{ k8s_redis_maxmemory }}"
-    maxmemory-policy: "allkeys-lru"
+    additionalRedisConfig: "{{ __k8s_redis_config_name }}"
   storage:
     volumeClaimTemplate:
       spec:

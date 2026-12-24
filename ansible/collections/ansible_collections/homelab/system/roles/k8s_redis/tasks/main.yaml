@@ -1,7 +1,13 @@
 ---
-- name: CloudNativeRedis | Deploy Opstree Redis Operator
-  ansible.builtin.import_tasks: deploy_operator.yaml
+- name: CloudNativeRedis | Validate Redis image and CRD pins
   run_once: true
+  ansible.builtin.assert:
+    that:
+      - k8s_redis_image is search('@sha256:[0-9a-f]{64}$')
+      - k8s_redis_sentinel_image is search('@sha256:[0-9a-f]{64}$')
+      - k8s_redis_operator_crd_sha256 is match('^sha256:[0-9a-f]{64}$')
+    fail_msg: >-
+      Redis and Sentinel images and the operator CRD checksum must be SHA256-pinned.
 
 - name: CloudNativeRedis | Validate k8s_redis_clusters configuration
   run_once: true
@@ -40,6 +46,11 @@
 
           # --- Cluster Size Validations ---
           - (item.mode == 'standalone') or (item.mode in ['cluster', 'replication'] and item.cluster_size is defined and item.cluster_size >= 3)
+
+          # --- Hostname and Redis config validations ---
+          - (item.mode == 'replication') or not (item.hostname_announcement | default(false) | bool)
+          - (item.maxmemory is not defined) or (item.maxmemory | string | length > 0)
+          - (item.maxmemory_policy is not defined) or (item.maxmemory_policy in ['noeviction', 'allkeys-lru', 'volatile-lru', 'allkeys-random', 'volatile-random', 'volatile-ttl', 'allkeys-lfu', 'volatile-lfu'])
         fail_msg: >
           Validation failed for cluster '{{ item.name | default("unknown") }}'.
           Rules:
@@ -47,7 +58,13 @@
           2. Storage size must include 'G' or 'Gi', and be strictly > 0 and < 50.
           3. Mode must be 'cluster', 'standalone', or 'replication'.
           4. If mode is 'cluster' or 'replication', cluster_size must be >= 3.
+          5. hostname_announcement is supported only for replication clusters.
+          6. maxmemory must be non-empty and maxmemory_policy must be a valid Redis eviction policy.
       loop: "{{ k8s_redis_clusters }}"
+
+- name: CloudNativeRedis | Deploy Opstree Redis Operator
+  ansible.builtin.import_tasks: deploy_operator.yaml
+  run_once: true
 
 # We use local storage pinned to nodes for high performance and low complexity in the homelab.
 # This task ensures that the physical directories exist on each node before the PVs are created.
@@ -87,6 +104,17 @@
     __k8s_redis_password: "{{ item.password }}"
     __k8s_redis_secret_name: "{{ __k8s_redis_cluster_name }}-credentials"
 
+- name: CloudNativeRedis | Render and apply Redis configuration ConfigMap for each cluster
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'redis-configmap.yaml.j2') | from_yaml }}"
+  loop: "{{ k8s_redis_clusters }}"
+  run_once: true
+  vars:
+    __k8s_redis_config_name: "{{ item.name }}-config"
+    __k8s_redis_maxmemory: "{{ item.maxmemory | default(k8s_redis_maxmemory) }}"
+    __k8s_redis_maxmemory_policy: "{{ item.maxmemory_policy | default(k8s_redis_maxmemory_policy) }}"
+
 # In 'replication' mode, Opstree requires two separate resources: 
 # 1. RedisReplication (Data nodes: 1 Leader + N Followers)
 # 2. RedisSentinel (Failover management: 3 Sentinel pods)
@@ -101,9 +129,11 @@
     __k8s_redis_storage_size: "{{ item.storage_size }}"
     __k8s_redis_secret_name: "{{ __k8s_redis_cluster_name }}-credentials"
     __k8s_redis_cluster_size: "{{ item.cluster_size | default(3) }}"
+    __k8s_redis_config_name: "{{ item.name }}-config"
 
 - name: CloudNativeRedis | Render and apply Redis Sentinel for replication clusters
   run_once: true
+  no_log: true
   kubernetes.core.k8s:
     state: present
     definition: "{{ lookup('template', 'redis-sentinel.yaml.j2') | from_yaml }}"
@@ -113,3 +143,4 @@
     __k8s_redis_cluster_name: "{{ item.name }}"
     __k8s_redis_secret_name: "{{ __k8s_redis_cluster_name }}-credentials"
     __k8s_redis_cluster_size: "{{ item.cluster_size | default(3) }}"
+    __k8s_redis_hostname_enabled: "{{ item.hostname_announcement | default(false) | bool }}"

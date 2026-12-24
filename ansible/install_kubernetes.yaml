@@ -238,6 +238,10 @@
             password: "{{ approvio_redis_password }}"
             mode: replication
             cluster_size: 3
+            # Preserve the currently effective memory behavior during the network repair.
+            maxmemory: "0"
+            maxmemory_policy: "noeviction"
+            hostname_announcement: true
       tags: k8s-redis
 
 

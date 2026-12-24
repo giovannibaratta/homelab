@@ -1,9 +1,13 @@
 ---
 k8s_redis_namespace: redis-system
-k8s_redis_operator_version: "0.24.0"
-k8s_redis_image: "quay.io/opstree/redis:v8.6.1"
-k8s_redis_sentinel_image: "quay.io/opstree/redis-sentinel:v8.6.1"
+k8s_redis_operator_version: "0.28.1"
+k8s_redis_image: "quay.io/opstree/redis@sha256:c8c416029d230f98cd155898b634fc34306c2d3907d4a085e253234a1ba93a7f"
+k8s_redis_sentinel_image: "quay.io/opstree/redis-sentinel@sha256:5c45d3477f5318dbb49727eb72cb949b47abf2cf42c826a6d0a5f6c84fd40aed"
 k8s_redis_cluster_version: v7 # Supports v6, v7. v7 is generally used for 7.x+
+
+# Helm does not upgrade CRDs, so the role applies this pinned schema before Helm.
+k8s_redis_operator_crd_url: "https://raw.githubusercontent.com/OT-CONTAINER-KIT/redis-operator/v{{ k8s_redis_operator_version }}/charts/redis-operator/crds/crds.yaml"
+k8s_redis_operator_crd_sha256: "sha256:a24ec54c2fb9ff9f22e576b4ac1a82802f8f52c76aaa0c9cd664ad1431ccd6a7"
 
 # Resource Defaults
 k8s_redis_requests_cpu: 100m
@@ -13,5 +17,6 @@ k8s_redis_limits_memory: 512Mi
 
 # Redis Internal Config
 # It's recommended to set maxmemory slightly lower than the K8s limit (e.g. 70-80%)
-# to allow for overhead (buffers, OS, etc)
-k8s_redis_maxmemory: "400mb" 
+# to allow for overhead (buffers, OS, etc).
+k8s_redis_maxmemory: "400mb"
+k8s_redis_maxmemory_policy: "allkeys-lru"

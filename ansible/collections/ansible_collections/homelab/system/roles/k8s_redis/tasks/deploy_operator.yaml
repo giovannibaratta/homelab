@@ -22,6 +22,29 @@
     force_update: true
   run_once: true
 
+# Helm does not upgrade CRDs from the chart's crds/ directory. Apply the
+# pinned schema explicitly before the operator.
+- name: CloudNativeRedis | Download operator CRDs
+  ansible.builtin.get_url:
+    url: "{{ k8s_redis_operator_crd_url }}"
+    dest: "~/redis-operator-{{ k8s_redis_operator_version }}-crds.yaml"
+    checksum: "{{ k8s_redis_operator_crd_sha256 }}"
+    mode: "0600"
+  run_once: true
+
+- name: CloudNativeRedis | Apply operator CRDs
+  kubernetes.core.k8s:
+    state: present
+    src: "~/redis-operator-{{ k8s_redis_operator_version }}-crds.yaml"
+    apply: true
+    server_side_apply:
+      field_manager: ansible-redis-operator
+      # Helm owns the initial CRD fields but does not upgrade them from
+      # crds/. This role owns subsequent schema updates, so allow the
+      # ownership transfer instead of failing with FieldManagerConflict.
+      force_conflicts: true
+  run_once: true
+
 - name: CloudNativeRedis | Install Redis Operator
   kubernetes.core.helm:
     name: redis-operator
@@ -52,4 +75,22 @@
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
+  run_once: true
+
+# Do not reconcile Redis CRs while the old operator is still rolling out.
+- name: CloudNativeRedis | Wait for operator rollout to finish
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    namespace: "{{ k8s_redis_namespace }}"
+    name: redis-operator
+  register: __k8s_redis_operator_deployment
+  until:
+    - (__k8s_redis_operator_deployment.resources | length) == 1
+    - (__k8s_redis_operator_deployment.resources[0].status.observedGeneration | default(0) | int) >= (__k8s_redis_operator_deployment.resources[0].metadata.generation | int)
+    - (__k8s_redis_operator_deployment.resources[0].status.updatedReplicas | default(0) | int) == (__k8s_redis_operator_deployment.resources[0].spec.replicas | default(1) | int)
+    - (__k8s_redis_operator_deployment.resources[0].status.readyReplicas | default(0) | int) == (__k8s_redis_operator_deployment.resources[0].spec.replicas | default(1) | int)
+    - (__k8s_redis_operator_deployment.resources[0].status.replicas | default(0) | int) == (__k8s_redis_operator_deployment.resources[0].spec.replicas | default(1) | int)
+  retries: 60
+  delay: 5
   run_once: true

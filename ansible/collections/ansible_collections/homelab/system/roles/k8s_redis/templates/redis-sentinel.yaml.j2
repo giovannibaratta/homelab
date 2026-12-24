@@ -25,6 +25,8 @@ spec:
       type: RuntimeDefault
   redisSentinelConfig:
     redisReplicationName: {{ __k8s_redis_cluster_name }}
+    announceHostnames: "{{ 'yes' if (__k8s_redis_hostname_enabled | bool) else 'no' }}"
+    resolveHostnames: "{{ 'yes' if (__k8s_redis_hostname_enabled | bool) else 'no' }}"
     redisReplicationPassword:
       secretKeyRef:
         name: {{ __k8s_redis_secret_name }}
