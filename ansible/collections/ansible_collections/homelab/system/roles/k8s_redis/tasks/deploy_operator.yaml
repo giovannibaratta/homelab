@@ -61,8 +61,8 @@
       # Pod security context for the operator
       podSecurityContext:
         runAsNonRoot: true
-        runAsUser: 1000
-        fsGroup: 1000
+        runAsUser: "{{ k8s_redis_uid | int }}"
+        fsGroup: "{{ k8s_redis_gid | int }}"
         seccompProfile:
           type: RuntimeDefault
       # Container security context for the operator
@@ -72,7 +72,7 @@
           drop:
             - ALL
         runAsNonRoot: true
-        runAsUser: 1000
+        runAsUser: "{{ k8s_redis_uid | int }}"
         seccompProfile:
           type: RuntimeDefault
   run_once: true

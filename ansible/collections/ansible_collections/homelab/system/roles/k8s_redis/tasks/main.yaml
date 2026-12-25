@@ -9,83 +9,148 @@
     fail_msg: >-
       Redis and Sentinel images and the operator CRD checksum must be SHA256-pinned.
 
-- name: CloudNativeRedis | Validate k8s_redis_clusters configuration
+- name: CloudNativeRedis | Ensure k8s_redis_clusters is defined and is a list
   run_once: true
-  block:
-    - name: CloudNativeRedis | Ensure k8s_redis_clusters is defined and is a list
-      ansible.builtin.assert:
-        that:
-          - k8s_redis_clusters is defined
-          - k8s_redis_clusters | type_debug == 'list'
-        fail_msg: "The variable 'k8s_redis_clusters' must be defined as a list."
+  ansible.builtin.assert:
+    that:
+      - k8s_redis_clusters is defined
+      - k8s_redis_clusters | type_debug == 'list'
+    fail_msg: "The variable 'k8s_redis_clusters' must be defined as a list."
 
-    - name: CloudNativeRedis | Validate that all cluster names are unique
-      ansible.builtin.assert:
-        that:
-          - (k8s_redis_clusters | map(attribute='name') | unique | length) == (k8s_redis_clusters | length)
-        fail_msg: "Cluster names in 'k8s_redis_clusters' must be unique!"
+- name: CloudNativeRedis | Validate that all cluster names are unique
+  run_once: true
+  ansible.builtin.assert:
+    that:
+      - (k8s_redis_clusters | map(attribute='name') | unique | length) == (k8s_redis_clusters | length)
+    fail_msg: "Cluster names in 'k8s_redis_clusters' must be unique!"
 
-    - name: CloudNativeRedis | Validate name, storage_size, and mode for each cluster
-      ansible.builtin.assert:
-        that:
-          # --- Name Validations ---
-          - item.name is defined
-          - item.name | length > 0
-          - item.name | length <= 20
-          - item.name is match('^[a-zA-Z0-9]+[a-zA-Z0-9-]*[a-zA-Z0-9]$')
+- name: CloudNativeRedis | Validate name, storage_size, and mode for each cluster
+  run_once: true
+  no_log: true
+  ansible.builtin.assert:
+    that:
+      # --- Name Validations ---
+      - item.name is defined
+      - item.name | length > 0
+      - item.name | length <= 20
+      - item.name is match('^[a-zA-Z0-9]+[a-zA-Z0-9-]*[a-zA-Z0-9]$')
 
-          # --- Storage Size Validations ---
-          - item.storage_size is defined
-          - "'G' in item.storage_size"
-          - (item.storage_size | regex_replace('[a-zA-Z]', '') | int) > 0
-          - (item.storage_size | regex_replace('[a-zA-Z]', '') | int) < 50
+      # --- Storage Size Validations ---
+      - item.storage_size is defined
+      - "'G' in item.storage_size"
+      - (item.storage_size | regex_replace('[a-zA-Z]', '') | int) > 0
+      - (item.storage_size | regex_replace('[a-zA-Z]', '') | int) < 50
 
-          # --- Mode Validations ---
-          - item.mode is defined
-          - item.mode in ['cluster', 'standalone', 'replication']
+      # --- Mode Validations ---
+      - item.mode is defined
+      - item.mode in ['cluster', 'standalone', 'replication']
 
-          # --- Cluster Size Validations ---
-          - (item.mode == 'standalone') or (item.mode in ['cluster', 'replication'] and item.cluster_size is defined and item.cluster_size >= 3)
+      # --- Cluster Size Validations ---
+      - (item.mode == 'standalone') or (item.mode in ['cluster', 'replication'] and item.cluster_size is defined and item.cluster_size >= 3)
 
-          # --- Hostname and Redis config validations ---
-          - (item.mode == 'replication') or not (item.hostname_announcement | default(false) | bool)
-          - (item.maxmemory is not defined) or (item.maxmemory | string | length > 0)
-          - (item.maxmemory_policy is not defined) or (item.maxmemory_policy in ['noeviction', 'allkeys-lru', 'volatile-lru', 'allkeys-random', 'volatile-random', 'volatile-ttl', 'allkeys-lfu', 'volatile-lfu'])
-        fail_msg: >
-          Validation failed for cluster '{{ item.name | default("unknown") }}'.
-          Rules:
-          1. Name must be 1-20 characters long and contain ONLY alphanumeric characters.
-          2. Storage size must include 'G' or 'Gi', and be strictly > 0 and < 50.
-          3. Mode must be 'cluster', 'standalone', or 'replication'.
-          4. If mode is 'cluster' or 'replication', cluster_size must be >= 3.
-          5. hostname_announcement is supported only for replication clusters.
-          6. maxmemory must be non-empty and maxmemory_policy must be a valid Redis eviction policy.
-      loop: "{{ k8s_redis_clusters }}"
+      # --- Hostname and Redis config validations ---
+      - (item.mode == 'replication') or not (item.hostname_announcement | default(false) | bool)
+      - (item.maxmemory is not defined) or (item.maxmemory | string | length > 0)
+      - (item.maxmemory_policy is not defined) or (item.maxmemory_policy in ['noeviction', 'allkeys-lru', 'volatile-lru', 'allkeys-random', 'volatile-random', 'volatile-ttl', 'allkeys-lfu', 'volatile-lfu'])
+      - (item.keep_after_delete is not defined) or (item.keep_after_delete | type_debug == 'bool')
+    fail_msg: >
+      Validation failed for cluster '{{ item.name | default("unknown") }}'.
+      Rules:
+      1. Name must be 1-20 characters long and contain ONLY alphanumeric characters.
+      2. Storage size must include 'G' or 'Gi', and be strictly > 0 and < 50.
+      3. Mode must be 'cluster', 'standalone', or 'replication'.
+      4. If mode is 'cluster' or 'replication', cluster_size must be >= 3.
+      5. hostname_announcement is supported only for replication clusters.
+      6. maxmemory must be non-empty and maxmemory_policy must be a valid Redis eviction policy.
+      7. keep_after_delete must be a boolean when set.
+  loop: "{{ k8s_redis_clusters }}"
+
+- name: CloudNativeRedis | Validate cluster credentials
+  run_once: true
+  no_log: true
+  ansible.builtin.assert:
+    that:
+      - item.password is defined
+      - item.password | string | length > 0
+    fail_msg: "Cluster '{{ item.name | default('unknown') }}' requires a non-empty password."
+  loop: "{{ k8s_redis_clusters }}"
 
 - name: CloudNativeRedis | Deploy Opstree Redis Operator
   ansible.builtin.import_tasks: deploy_operator.yaml
   run_once: true
 
+# Local storage is pinned to nodes. Every kube_node must be active in this
+# play before anything is created: directories are created per play host,
+# so a node that is unreachable or excluded by --limit would get PVs pointing
+# at nonexistent paths (pods then mount-fail and the cluster can degenerate
+# into split-brain). Fail loudly instead.
+- name: CloudNativeRedis | Ensure every storage node is active in this play
+  run_once: true
+  ansible.builtin.assert:
+    that:
+      - (groups['kube_node'] | difference(ansible_play_hosts)) | length == 0
+    fail_msg: >-
+      kube_node hosts not active in this play:
+      {{ groups['kube_node'] | difference(ansible_play_hosts) | join(', ') }}.
+      Local-storage directories are created per play host, so PVs would point
+      at nonexistent paths. Run this play targeting every kube_node host
+      (no --limit, all nodes reachable), then rerun.
+
+# Dedicated group for the Redis pods, created with the pinned GID from
+# defaults on every storage node. Pods can land on any node and the kubelet
+# applies the numeric fsGroup locally, so the GID must match everywhere.
+- name: CloudNativeRedis | Ensure the dedicated Redis group exists on every storage node
+  when: "'kube_node' in group_names"
+  ansible.builtin.group:
+    name: "{{ k8s_redis_group_name }}"
+    gid: "{{ k8s_redis_gid | int }}"
+    state: present
+
 # We use local storage pinned to nodes for high performance and low complexity in the homelab.
 # This task ensures that the physical directories exist on each node before the PVs are created.
+# Ownership/mode must match what kubelet grants the pods at mount via fsGroup.
 - name: CloudNativeRedis | Create local storage directories on each node for each cluster
   when: "'kube_node' in group_names"
+  no_log: true
   ansible.builtin.file:
     path: "/app/k8s-redis-{{ item[0].name }}-{{ item[1] }}"
     state: directory
     owner: root
-    group: root
-    mode: "0700"
+    group: "{{ k8s_redis_group_name }}"
+    mode: "2770"
   loop: "{{ k8s_redis_clusters | product([0, 1]) | list }}"
 
+- name: CloudNativeRedis | Stat own local storage directories
+  when: "'kube_node' in group_names"
+  no_log: true
+  ansible.builtin.stat:
+    path: "/app/k8s-redis-{{ item[0].name }}-{{ item[1] }}"
+  loop: "{{ k8s_redis_clusters | product([0, 1]) | list }}"
+  register: __k8s_redis_own_dir_stats
+
+- name: CloudNativeRedis | Assert every storage node has its directories
+  run_once: true
+  ansible.builtin.assert:
+    that:
+      - (hostvars[node]['__k8s_redis_own_dir_stats'].results | default([]) | length) > 0
+      - (hostvars[node]['__k8s_redis_own_dir_stats'].results | default([]) | selectattr('stat.exists', 'equalto', false) | list | length) == 0
+    fail_msg: >-
+      Node {{ node }} is missing local storage directories (or the stat did not
+      run there). Refusing to create PVs for it.
+  loop: "{{ groups['kube_node'] }}"
+  loop_control:
+    loop_var: node
+
 # We provision 2 PVs per node ([0, 1]) to support setups where multiple Redis pods (e.g., Master and Replica)
-# might end up on the same physical node in a 3-node cluster.
+# might end up on the same physical node in a 3-node cluster. Scoped to the
+# same hosts the directory task ran on (play hosts that are kube_node).
 - name: CloudNativeRedis | Render and apply local Persistent Volumes for all clusters across all nodes
   run_once: true
+  no_log: true
   kubernetes.core.k8s:
     state: present
     definition: "{{ lookup('template', 'persistent-volume.yaml.j2') | from_yaml }}"
-  loop: "{{ k8s_redis_clusters | product(groups['kube_node']) | product([0, 1]) | map('flatten') | list }}"
+  loop: "{{ k8s_redis_clusters | product(ansible_play_hosts | intersect(groups['kube_node'])) | product([0, 1]) | map('flatten') | list }}"
   vars:
     __k8s_redis_node_name: "{{ item[1] }}"
     __k8s_redis_index: "{{ item[2] }}"
@@ -99,6 +164,7 @@
     definition: "{{ lookup('template', 'credentials.yaml.j2') | from_yaml }}"
   loop: "{{ k8s_redis_clusters }}"
   run_once: true
+  no_log: true
   vars:
     __k8s_redis_cluster_name: "{{ item.name }}"
     __k8s_redis_password: "{{ item.password }}"
@@ -110,16 +176,19 @@
     definition: "{{ lookup('template', 'redis-configmap.yaml.j2') | from_yaml }}"
   loop: "{{ k8s_redis_clusters }}"
   run_once: true
+  no_log: true
   vars:
     __k8s_redis_config_name: "{{ item.name }}-config"
     __k8s_redis_maxmemory: "{{ item.maxmemory | default(k8s_redis_maxmemory) }}"
     __k8s_redis_maxmemory_policy: "{{ item.maxmemory_policy | default(k8s_redis_maxmemory_policy) }}"
+    __k8s_redis_additional_config: "{{ item.additional_config | default('') }}"
 
-# In 'replication' mode, Opstree requires two separate resources: 
+# In 'replication' mode, Opstree requires two separate resources:
 # 1. RedisReplication (Data nodes: 1 Leader + N Followers)
 # 2. RedisSentinel (Failover management: 3 Sentinel pods)
 - name: CloudNativeRedis | Render and apply Redis Custom Resource for each cluster
   run_once: true
+  no_log: true
   kubernetes.core.k8s:
     state: present
     definition: "{{ lookup('template', 'redis-' + item.mode + '.yaml.j2') | from_yaml }}"
@@ -130,6 +199,7 @@
     __k8s_redis_secret_name: "{{ __k8s_redis_cluster_name }}-credentials"
     __k8s_redis_cluster_size: "{{ item.cluster_size | default(3) }}"
     __k8s_redis_config_name: "{{ item.name }}-config"
+    __k8s_redis_keep_after_delete: "{{ item.keep_after_delete | default(false) | bool }}"
 
 - name: CloudNativeRedis | Render and apply Redis Sentinel for replication clusters
   run_once: true
@@ -144,3 +214,12 @@
     __k8s_redis_secret_name: "{{ __k8s_redis_cluster_name }}-credentials"
     __k8s_redis_cluster_size: "{{ item.cluster_size | default(3) }}"
     __k8s_redis_hostname_enabled: "{{ item.hostname_announcement | default(false) | bool }}"
+
+# Fail the play if a cluster does not converge to a healthy state, instead of
+# leaving a broken cluster behind for clients to discover.
+- name: CloudNativeRedis | Wait for each cluster to become healthy
+  ansible.builtin.include_tasks: wait_health.yaml
+  loop: "{{ k8s_redis_clusters }}"
+  loop_control:
+    loop_var: __k8s_redis_health_cluster
+  run_once: true

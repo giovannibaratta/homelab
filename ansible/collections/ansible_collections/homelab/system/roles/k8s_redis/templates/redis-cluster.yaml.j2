@@ -9,8 +9,8 @@ spec:
   persistenceEnabled: true
   podSecurityContext:
     runAsNonRoot: true
-    runAsUser: 1000
-    fsGroup: 1000
+    runAsUser: {{ k8s_redis_uid }}
+    fsGroup: {{ k8s_redis_gid }}
     seccompProfile:
       type: RuntimeDefault
   securityContext:
@@ -19,7 +19,7 @@ spec:
       drop:
         - ALL
     runAsNonRoot: true
-    runAsUser: 1000
+    runAsUser: {{ k8s_redis_uid }}
     seccompProfile:
       type: RuntimeDefault
   kubernetesConfig:

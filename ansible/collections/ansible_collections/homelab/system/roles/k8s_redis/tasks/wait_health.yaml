@@ -1,0 +1,95 @@
+---
+# Post-create health gate for ONE cluster.
+#
+# Catches the failure modes like pods never becoming Ready (e.g. PVs pointing at host directories
+# that were never created), split-brain (more than one master endpoint) and
+# sentinel quorum never forming.
+
+- name: "CloudNativeRedis | {{ __k8s_redis_health_cluster.name }} | Normalize health expectations"
+  ansible.builtin.set_fact:
+    __k8s_redis_health_size: "{{ 1 if __k8s_redis_health_cluster.mode == 'standalone' else (__k8s_redis_health_cluster.cluster_size | default(3) | int) }}"
+
+- name: "CloudNativeRedis | {{ __k8s_redis_health_cluster.name }} | Wait for data pods to be Ready"
+  when: __k8s_redis_health_cluster.mode in ['standalone', 'replication']
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ __k8s_redis_health_cluster.name }}"
+    namespace: "{{ k8s_redis_namespace }}"
+  register: __k8s_redis_health_sts
+  until:
+    - __k8s_redis_health_sts.resources | length == 1
+    - (__k8s_redis_health_sts.resources[0].status.readyReplicas | default(0) | int) == (__k8s_redis_health_size | int)
+  retries: "{{ (k8s_redis_health_timeout | int / 5) | int }}"
+  delay: 5
+
+- name: "CloudNativeRedis | {{ __k8s_redis_health_cluster.name }} | Wait for leader pods to be Ready"
+  when: __k8s_redis_health_cluster.mode == 'cluster'
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ __k8s_redis_health_cluster.name }}-leader"
+    namespace: "{{ k8s_redis_namespace }}"
+  register: __k8s_redis_health_leader_sts
+  until:
+    - __k8s_redis_health_leader_sts.resources | length == 1
+    - (__k8s_redis_health_leader_sts.resources[0].status.readyReplicas | default(0) | int) == (__k8s_redis_health_size | int)
+  retries: "{{ (k8s_redis_health_timeout | int / 5) | int }}"
+  delay: 5
+
+- name: "CloudNativeRedis | {{ __k8s_redis_health_cluster.name }} | Wait for follower pods to be Ready"
+  when: __k8s_redis_health_cluster.mode == 'cluster'
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ __k8s_redis_health_cluster.name }}-follower"
+    namespace: "{{ k8s_redis_namespace }}"
+  register: __k8s_redis_health_follower_sts
+  until:
+    - __k8s_redis_health_follower_sts.resources | length == 1
+    - (__k8s_redis_health_follower_sts.resources[0].status.readyReplicas | default(0) | int) == (__k8s_redis_health_size | int)
+  retries: "{{ (k8s_redis_health_timeout | int / 5) | int }}"
+  delay: 5
+
+# Split-brain detector: the master Service must have EXACTLY one endpoint.
+- name: "CloudNativeRedis | {{ __k8s_redis_health_cluster.name }} | Wait for exactly one master endpoint"
+  when: __k8s_redis_health_cluster.mode == 'replication'
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Endpoints
+    name: "{{ __k8s_redis_health_cluster.name }}-master"
+    namespace: "{{ k8s_redis_namespace }}"
+  register: __k8s_redis_health_master_ep
+  until:
+    - __k8s_redis_health_master_ep.resources | length == 1
+    - (__k8s_redis_health_master_ep.resources[0].subsets | default([]) | map(attribute='addresses', default=[]) | flatten | length) == 1
+  retries: "{{ (k8s_redis_health_timeout | int / 5) | int }}"
+  delay: 5
+
+- name: "CloudNativeRedis | {{ __k8s_redis_health_cluster.name }} | Wait for all replica endpoints"
+  when: __k8s_redis_health_cluster.mode == 'replication'
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Endpoints
+    name: "{{ __k8s_redis_health_cluster.name }}-replica"
+    namespace: "{{ k8s_redis_namespace }}"
+  register: __k8s_redis_health_replica_ep
+  until:
+    - __k8s_redis_health_replica_ep.resources | length == 1
+    - (__k8s_redis_health_replica_ep.resources[0].subsets | default([]) | map(attribute='addresses', default=[]) | flatten | length) == ((__k8s_redis_health_size | int) - 1)
+  retries: "{{ (k8s_redis_health_timeout | int / 5) | int }}"
+  delay: 5
+
+- name: "CloudNativeRedis | {{ __k8s_redis_health_cluster.name }} | Wait for sentinel quorum"
+  when: __k8s_redis_health_cluster.mode == 'replication'
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ __k8s_redis_health_cluster.name }}-sentinel-sentinel"
+    namespace: "{{ k8s_redis_namespace }}"
+  register: __k8s_redis_health_sentinel_sts
+  until:
+    - __k8s_redis_health_sentinel_sts.resources | length == 1
+    - (__k8s_redis_health_sentinel_sts.resources[0].status.readyReplicas | default(0) | int) == (__k8s_redis_health_size | int)
+  retries: "{{ (k8s_redis_health_timeout | int / 5) | int }}"
+  delay: 5

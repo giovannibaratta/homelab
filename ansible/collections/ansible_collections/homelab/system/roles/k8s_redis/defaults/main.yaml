@@ -20,3 +20,15 @@ k8s_redis_limits_memory: 512Mi
 # to allow for overhead (buffers, OS, etc).
 k8s_redis_maxmemory: "400mb"
 k8s_redis_maxmemory_policy: "allkeys-lru"
+
+# Post-create health gate: seconds to wait for each cluster to converge
+# (pods Ready, exactly one master endpoint, sentinel quorum) before failing.
+k8s_redis_health_timeout: 300
+
+# Dedicated identity for the Redis pods. The group is created on every
+# kube_node with exactly this GID: pods can land on any node and the kubelet
+# applies the numeric fsGroup to that node's local directory, so the GID must
+# match on all nodes.
+k8s_redis_group_name: "k8s-redis"
+k8s_redis_gid: 10000
+k8s_redis_uid: 10000

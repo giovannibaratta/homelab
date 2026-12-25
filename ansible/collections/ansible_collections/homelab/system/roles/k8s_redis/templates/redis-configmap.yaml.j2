@@ -7,3 +7,6 @@ data:
   redis-additional.conf: |
     maxmemory {{ __k8s_redis_maxmemory }}
     maxmemory-policy {{ __k8s_redis_maxmemory_policy }}
+{% if __k8s_redis_additional_config | default('') | length > 0 %}
+{{ __k8s_redis_additional_config | indent(4, true) }}
+{% endif %}

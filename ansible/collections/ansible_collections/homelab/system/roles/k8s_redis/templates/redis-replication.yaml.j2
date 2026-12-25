@@ -11,8 +11,8 @@ spec:
   # the Kubernetes 'baseline' and 'restricted' security standards.
   podSecurityContext:
     runAsNonRoot: true
-    runAsUser: 1000
-    fsGroup: 1000
+    runAsUser: {{ k8s_redis_uid }}
+    fsGroup: {{ k8s_redis_gid }}
     seccompProfile:
       type: RuntimeDefault
   securityContext:
@@ -21,7 +21,7 @@ spec:
       drop:
         - ALL
     runAsNonRoot: true
-    runAsUser: 1000
+    runAsUser: {{ k8s_redis_uid }}
     seccompProfile:
       type: RuntimeDefault
   kubernetesConfig:
@@ -40,6 +40,8 @@ spec:
   redisConfig:
     additionalRedisConfig: "{{ __k8s_redis_config_name }}"
   storage:
+    # When true, the operator finalizer preserves the data PVCs on CR deletion.
+    keepAfterDelete: {{ __k8s_redis_keep_after_delete | default(false) | bool | lower }}
     volumeClaimTemplate:
       spec:
         accessModes: ["ReadWriteOnce"]
