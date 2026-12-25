@@ -26,7 +26,13 @@ ports:
     forwardedHeaders:
       trustedIPs:
         - "127.0.0.1/32"
+        # Cross-node host->pod traffic arrives SNAT'd to the source node's
+        # k8s-cp IP (pod CIDRs route via k8s-cp, Cilium native routing).
         - "{{ k8s_cp_network }}/{{ k8s_cp_netmask | default(16) }}"
+        # Same-node host->pod traffic arrives SNAT'd to the node's cilium_host
+        # address, allocated from the pod subnet (e.g. host Traefik forwarding
+        # to a co-located replica).
+        - "{{ kube_pods_subnet }}"
 {% for host in groups['k8s_cluster'] | default([]) | unique %}
         - "{{ hostvars[host].internal_ip }}/32"
 {% endfor %}
@@ -37,7 +43,13 @@ ports:
     forwardedHeaders:
       trustedIPs:
         - "127.0.0.1/32"
+        # Cross-node host->pod traffic arrives SNAT'd to the source node's
+        # k8s-cp IP (pod CIDRs route via k8s-cp, Cilium native routing).
         - "{{ k8s_cp_network }}/{{ k8s_cp_netmask | default(16) }}"
+        # Same-node host->pod traffic arrives SNAT'd to the node's cilium_host
+        # address, allocated from the pod subnet (e.g. host Traefik forwarding
+        # to a co-located replica).
+        - "{{ kube_pods_subnet }}"
 {% for host in groups['k8s_cluster'] | default([]) | unique %}
         - "{{ hostvars[host].internal_ip }}/32"
 {% endfor %}

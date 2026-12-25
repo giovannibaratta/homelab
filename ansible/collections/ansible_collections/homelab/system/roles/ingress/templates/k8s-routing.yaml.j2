@@ -10,9 +10,11 @@ http:
 {% for scope, routes in [('public', k8s_public_routes), ('internal', k8s_internal_routes)] %}
 {% for name, options in routes.items() %}
 {% set route = options | default({}, true) %}
+{% set route_matchers = route.rule_matchers | default([], true) %}
 {% if route.enabled | default(true) | bool %}
     k8s-{{ scope }}-{{ name }}:
-      rule: "Host(`{{ name }}.{{ internal_domain }}`)"
+      # Optional matchers are ORed together, then ANDed with the Host rule.
+      rule: "Host(`{{ name }}.{{ internal_domain }}`){% if route_matchers | length > 0 %} && ({{ route_matchers | join(' || ') }}){% endif %}"
       entryPoints:
 {% if scope == 'public' %}
         - public-secure
@@ -26,6 +28,9 @@ http:
         certResolver: letsencrypt
       middlewares:
         - default-chain@file
+{% for mw in (ingress_extra_middlewares | default({})).get(scope ~ '-' ~ name, []) %}
+        - {{ mw }}
+{% endfor %}
 {% endif %}
 {% endfor %}
 {% endfor %}
