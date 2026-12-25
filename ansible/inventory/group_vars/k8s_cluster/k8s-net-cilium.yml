@@ -7,7 +7,9 @@
 cilium_tunnel_mode: "vxlan"
 
 cilium_auto_direct_node_routes: "true"
-cilium_native_routing_cidr: "172.20.0.0/16"
+# Keep native routing aligned with the pod CIDR so cross-node pod traffic
+# retains its source IP instead of being masqueraded.
+cilium_native_routing_cidr: "{{ kube_pods_subnet }}"
 
 cilium_l2announcements: true
 
@@ -18,6 +20,13 @@ cilium_enable_host_firewall: false
 cilium_enable_host_legacy_routing: false
 
 cilium_enable_bpf_masquerade: false
+
+# Roll agents one at a time during Helm upgrades on the three-node cluster.
+cilium_extra_values:
+  updateStrategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
 
 cilium_agent_extra_args:
   - "--routing-mode=native"
