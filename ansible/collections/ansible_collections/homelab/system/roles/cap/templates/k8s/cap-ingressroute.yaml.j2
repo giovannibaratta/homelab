@@ -1,0 +1,14 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cap-gate
+  namespace: {{ cap_namespace }}
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`{{ cap_challenge_host }}`) || Host(`{{ k8s_ingress_lb_ip }}`)
+      kind: Rule
+      services:
+        - name: cap-gate
+          port: 80

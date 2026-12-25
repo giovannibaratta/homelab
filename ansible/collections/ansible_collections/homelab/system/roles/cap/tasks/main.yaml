@@ -1,0 +1,123 @@
+---
+- name: Determine which Cap components are enabled
+  ansible.builtin.set_fact:
+    __cap_gate_enabled: "{{ deploy_cap | default(false) | bool }}"
+    __capd_enabled: "{{ deploy_capd | default(false) | bool }}"
+
+- name: Build Cap redirect domains from captcha-enabled routes
+  # REDIRECT_DOMAINS allowlist = every enabled route unless it opts out
+  # with `captcha: false` (those are the sites users are redirected back
+  # to after solving). Default is ON: a new route is gated automatically.
+  # The challenge host itself is NOT included (it is the redirect
+  # source, not a return target). Computed here (not in deploy_cap.yaml)
+  # so the consistency assert below can use it.
+  ansible.builtin.set_fact:
+    cap_redirect_domains: >-
+      {%- set ns = namespace(domains=[]) -%}
+      {%- for routes in [k8s_public_routes | default({}, true), k8s_internal_routes | default({}, true)] -%}
+        {%- for name, options in routes.items() -%}
+          {%- set route = options | default({}, true) -%}
+          {%- if (route.get('enabled', true) | bool) and (route.get('captcha', true) | bool) -%}
+            {%- set ns.domains = ns.domains + [name ~ '.' ~ internal_domain] -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ ns.domains | join(',') }}
+
+- name: Build per-route middleware map for the Traefik integration
+  ansible.builtin.import_tasks: route_middlewares.yaml
+
+- name: Validate Cap gate required inputs
+  ansible.builtin.assert:
+    that:
+      - cap_gate_image_repository is defined and cap_gate_image_repository | string | length > 0
+      - cap_gate_image_digest is defined and cap_gate_image_digest | string | length > 0
+      - cap_challenge_host is defined and cap_challenge_host | string | length > 0
+      - cap_cookie_domain is defined and cap_cookie_domain | string | length > 0
+      - cap_cookie_name is defined and cap_cookie_name | string | length > 0
+      - cap_gate_secret is defined and cap_gate_secret | string | length > 0
+    fail_msg: >-
+      deploy_cap requires: cap_gate_image_repository and cap_gate_image_digest
+      (pinned cap-gate image), cap_challenge_host (PUBLIC_URL derives from it),
+      cap_cookie_domain, cap_cookie_name, and cap_gate_secret.
+  no_log: true
+  when: __cap_gate_enabled | bool
+
+- name: Validate Capd configuration
+  ansible.builtin.assert:
+    that:
+      - capd_namespace is defined and capd_namespace | string | length > 0
+      - capd_host is defined and capd_host | string | length > 0
+      - capd_image_repository is defined and capd_image_repository | string | length > 0
+      - capd_image_digest is defined and capd_image_digest is match('^sha256:[0-9a-f]{64}$')
+      - (capd_replicas | int) == 1
+      - capd_storage_class is defined and capd_storage_class | string | length > 0
+      - capd_redis_host is defined and capd_redis_host | string | length > 0
+      - (capd_redis_port | int) > 0
+      - (capd_redis_database | int) >= 0
+    fail_msg: >-
+      deploy_capd requires a pinned image digest, non-empty namespace/host/
+      storage class, exactly one capd replica (DuckDB allows a single writer:
+      enforced by the Deployment's Recreate strategy and the RWO volume), and
+      a Redis endpoint.
+  when: __capd_enabled | bool
+
+- name: Validate Capd credentials
+  ansible.builtin.assert:
+    that:
+      - capd_admin_key is defined and capd_admin_key | string | length >= 32
+      - capd_redis_password is defined and capd_redis_password | string | length >= 32
+    fail_msg: >-
+      deploy_capd requires capd_admin_key and capd_redis_password (both at
+      least 32 characters).
+  no_log: true
+  when: __capd_enabled | bool
+
+- name: Validate Cap capd integration inputs
+  ansible.builtin.assert:
+    that:
+      - deploy_capd | default(false) | bool
+      - capd_admin_key is defined and capd_admin_key | string | length > 0
+    fail_msg: >-
+      cap_capd_integration_enabled requires deploy_capd and capd_admin_key.
+  no_log: true
+  when:
+    - __cap_gate_enabled | bool
+    - cap_capd_integration_enabled | default(false) | bool
+
+- name: Refuse to deploy an unenforced gate
+  # deploy_cap without the Traefik integration would leave captcha-enabled
+  # routes rendering WITHOUT the challenge — a silent fail-open of a
+  # security control. Fail loud instead: either enable
+  # cap_traefik_integration_enabled or opt routes out with `captcha: false`.
+  ansible.builtin.assert:
+    that:
+      - cap_traefik_integration_enabled | default(false) | bool
+    fail_msg: >-
+      deploy_cap is true and routes are captcha-enabled ({{ cap_redirect_domains }}),
+      but cap_traefik_integration_enabled is false: those routes would render
+      WITHOUT the challenge. Enable cap_traefik_integration_enabled, or set
+      `captcha: false` on the routes if the gate is intentionally
+      fronted by another proxy.
+  when:
+    - __cap_gate_enabled | bool
+    - cap_redirect_domains | length > 0
+    - not (cap_traefik_integration_enabled | default(false) | bool)
+
+- name: Deploy Capd
+  ansible.builtin.import_tasks: deploy_capd.yaml
+
+- name: Provision the capd site key pair and enforce integration settings via the capd API
+  ansible.builtin.import_tasks: capd_site.yaml
+
+- name: Deploy Cap gate
+  ansible.builtin.import_tasks: deploy_cap.yaml
+
+- name: Manage Cap Traefik integration (middleware file lifecycle)
+  ansible.builtin.import_tasks: traefik_integration.yaml
+
+- name: Undeploy Cap gate
+  ansible.builtin.import_tasks: undeploy_cap.yaml
+
+- name: Undeploy Capd
+  ansible.builtin.import_tasks: undeploy_capd.yaml

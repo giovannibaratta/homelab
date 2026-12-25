@@ -1,0 +1,54 @@
+---
+- name: Deploy Capd workload
+  when: deploy_capd | default(false) | bool
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Apply Capd namespace
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ capd_namespace }}"
+            labels:
+              app.kubernetes.io/name: capd
+              pod-security.kubernetes.io/enforce: restricted
+              pod-security.kubernetes.io/audit: restricted
+              pod-security.kubernetes.io/warn: restricted
+
+    - name: Apply Capd credentials
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('ansible.builtin.template', 'k8s/capd-secret.yaml.j2') | from_yaml }}"
+      no_log: true
+
+    - name: Apply Capd PVC, Deployment and Service
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('ansible.builtin.template', 'k8s/capd.yaml.j2') | from_yaml_all }}"
+
+    - name: Wait for the Capd pod
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ capd_namespace }}"
+        label_selectors:
+          - "app.kubernetes.io/name=capd"
+      register: __capd_pods
+      until:
+        - __capd_pods.resources | length == 1
+        - __capd_pods.resources[0].metadata.deletionTimestamp is not defined
+        - >-
+          (__capd_pods.resources[0].status.conditions | default([])
+           | selectattr('type', 'equalto', 'Ready')
+           | selectattr('status', 'equalto', 'True') | list | length) == 1
+      retries: "{{ (capd_wait_timeout | int / 5) | int }}"
+      delay: 5
+
+    - name: Apply Capd IngressRoute on the internal Traefik
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('ansible.builtin.template', 'k8s/capd-ingressroute.yaml.j2') | from_yaml }}"

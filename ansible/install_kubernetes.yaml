@@ -242,8 +242,21 @@
             maxmemory: "0"
             maxmemory_policy: "noeviction"
             hostname_announcement: true
+          - name: capd-redis
+            storage_size: 1Gi
+            password: "{{ capd_redis_password }}"
+            mode: replication
+            cluster_size: 3
+            maxmemory: "0"
+            maxmemory_policy: "noeviction"
+            hostname_announcement: true
+            # Preserve the data PVCs if the RedisReplication CR is deleted.
+            keep_after_delete: true
+            additional_config: |
+              appendonly yes
+              appendfsync everysec
+              save 60 1
       tags: k8s-redis
-
 
 - name: Deploy Forgejo
   hosts: kube_control_plane

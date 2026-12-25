@@ -1,0 +1,35 @@
+---
+# Builds cap_route_middlewares: a dict mapping '<scope>-<route>' to the
+# middlewares the host Traefik should append to that route, e.g.
+#   {'public-idp': ['cap-gate@file']}
+# Consumed by the caller, which passes it to the ingress role as the
+# generic ingress_extra_middlewares variable. Keyed on
+# cap_traefik_integration_enabled alone (the policy flag): when the
+# integration is off the map stays empty and no router references cap-gate.
+# Captcha is ON by default for every enabled route; `captcha: false` opts out.
+# The scope prefix is required because route names are not unique across
+# scopes (e.g. `books` exists in both public and internal routes). Null route
+# bodies (e.g. `git:`) are normalized to {} before evaluating their options.
+- name: Initialize cap route middleware map
+  ansible.builtin.set_fact:
+    cap_route_middlewares: {}
+
+- name: Map public captcha-enabled routes to the cap-gate middleware
+  ansible.builtin.set_fact:
+    cap_route_middlewares: >-
+      {{ cap_route_middlewares | combine({'public-' ~ item.key: ['cap-gate@file']}) }}
+  loop: "{{ k8s_public_routes | default({}) | dict2items }}"
+  when:
+    - cap_traefik_integration_enabled | default(false) | bool
+    - (item.value | default({}, true)).get('captcha', true) | bool
+    - (item.value | default({}, true)).get('enabled', true) | bool
+
+- name: Map internal captcha-enabled routes to the cap-gate middleware
+  ansible.builtin.set_fact:
+    cap_route_middlewares: >-
+      {{ cap_route_middlewares | combine({'internal-' ~ item.key: ['cap-gate@file']}) }}
+  loop: "{{ k8s_internal_routes | default({}) | dict2items }}"
+  when:
+    - cap_traefik_integration_enabled | default(false) | bool
+    - (item.value | default({}, true)).get('captcha', true) | bool
+    - (item.value | default({}, true)).get('enabled', true) | bool

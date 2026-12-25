@@ -23,13 +23,29 @@ home:
     k8s_cp_netmask: 16
     k8s_lb_network: 172.16.184.0/24
     k8s_ingress_lb_ip: "172.16.184.10"
+    cap_traefik_integration_enabled: true
     # Provide only the sub-domain prefix. They will be suffixed with .{{ internal_domain }}
     k8s_public_routes:
+      # Cap gate challenge page. captcha: false is MANDATORY — loop-prevention
+      # exemption: gating this host would redirect-loop the challenge itself.
+      challenge:
+        enabled: "{{ (deploy_cap | default(false) | bool) and (cap_traefik_integration_enabled | default(false) | bool) }}"
+        captcha: false
+      capd:
+        enabled: "{{ deploy_capd | default(false) | bool }}"
+        captcha: false
+        rule_matchers:
+          - "PathPrefix(`/assets/`)"
+          - "PathRegexp(`^/[^/]+/(challenge|redeem|siteverify)(/.*)?$`)"
       books:
         enabled: "{{ (deploy_bookorbit | bool) and (bookorbit_public | bool) }}"
       approvio:
       idp:
     k8s_internal_routes:
+      capd:
+        enabled: "{{ deploy_capd | default(false) | bool }}"
+        # do not gate the service that provides the protection
+        captcha: false
       books:
         enabled: "{{ (deploy_bookorbit | bool) and not (bookorbit_public | bool) }}"
       git:
@@ -49,6 +65,9 @@ home:
     coder_deployment_type: "k8s" # Alternative is podman
     ##### END Required for first setup #####
     ##### Deployment preferences defaults to false for safety #####
+    deploy_cap: true
+    deploy_capd: true
+    cap_capd_integration_enabled: true
     deploy_sungrow_exporter: true
     deploy_grafana: false
     deploy_prometheus: false

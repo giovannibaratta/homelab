@@ -1,0 +1,16 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: capd
+  namespace: {{ capd_namespace }}
+  labels:
+    app.kubernetes.io/name: capd
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`{{ capd_host }}`)
+      kind: Rule
+      services:
+        - name: capd
+          port: 80

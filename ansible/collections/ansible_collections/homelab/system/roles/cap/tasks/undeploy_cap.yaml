@@ -1,0 +1,20 @@
+---
+# Removes the stateless workload of Cap.
+- name: Undeploy Cap gate workload
+  when: not (deploy_cap | default(false) | bool)
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Check whether the Cap namespace exists
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ cap_namespace }}"
+      register: __cap_namespace_info
+
+    - name: Remove Cap gate deployment and service
+      when: __cap_namespace_info.resources | length > 0
+      kubernetes.core.k8s:
+        state: absent
+        definition: "{{ lookup('template', 'k8s/cap-gate-undeploy.yaml.j2') | from_yaml_all }}"

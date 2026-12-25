@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cap-gate
+  namespace: {{ cap_namespace }}
+  labels:
+    app.kubernetes.io/name: cap-gate
+spec:
+  replicas: {{ cap_gate_replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cap-gate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cap-gate
+    spec:
+      securityContext:
+        # oven/bun:1-alpine creates bun as UID/GID 1000. Numeric IDs are
+        # required because the image config uses the non-numeric name "bun".
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cap-gate
+          image: "{{ cap_gate_image_repository }}@{{ cap_gate_image_digest }}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: {{ cap_gate_port }}
+          env:
+            - name: CAP_GATE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cap-gate-credentials
+                  key: cap_gate_secret
+{% if cap_capd_integration_enabled | default(false) | bool %}
+            - name: CAP_ENDPOINT
+              # Trailing slash required: the gate appends challenge,
+              # siteverify and gate/events to this base URL.
+              value: "{{ capd_api_url }}/{{ __capd_site_key }}/"
+            - name: CAP_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cap-gate-credentials
+                  key: capd_site_secret
+{% endif %}
+            - name: TARGET
+              # A single space enables check-only mode for forwardAuth.
+              value: " "
+            - name: PORT
+              value: "{{ cap_gate_port | string }}"
+            - name: PUBLIC_URL
+              value: "{{ cap_gate_public_url }}"
+            - name: COOKIE_DOMAIN
+              value: "{{ cap_cookie_domain }}"
+            - name: CAP_COOKIE_NAME
+              value: "{{ cap_cookie_name }}"
+            - name: REDIRECT_DOMAINS
+              value: "{{ cap_redirect_domains | default('') }}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cap-gate
+  namespace: {{ cap_namespace }}
+  labels:
+    app.kubernetes.io/name: cap-gate
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: cap-gate
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

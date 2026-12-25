@@ -1,0 +1,33 @@
+---
+- name: Deploy Cap gate workload
+  when: deploy_cap | default(false) | bool
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Apply Cap gate namespace
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ cap_namespace }}"
+            labels:
+              app.kubernetes.io/name: cap-gate
+
+    - name: Apply Cap gate credentials secret
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'k8s/cap-secret.yaml.j2') | from_yaml_all }}"
+      no_log: true
+
+    - name: Apply Cap gate deployment and service
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'k8s/cap-gate.yaml.j2') | from_yaml_all }}"
+
+    - name: Apply Cap gate IngressRoute (exposure via the internal Traefik)
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'k8s/cap-ingressroute.yaml.j2') | from_yaml }}"

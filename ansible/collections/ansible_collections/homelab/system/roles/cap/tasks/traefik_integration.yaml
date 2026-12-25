@@ -1,0 +1,41 @@
+---
+# Cap <-> Traefik integration, owned entirely by this role and keyed on
+# cap_traefik_integration_enabled ALONE (not deploy_cap). The middleware file
+# is written or removed before ingress renders its routers.
+#
+# No handler is notified here: ingress flushes handlers before Traefik exists
+# on first deployment and before routing updates are complete. Instead, this
+# role records cap_traefik_restart_required and the caller restarts
+# Traefik immediately after the ingress role finishes.
+# All paths/names/ownership are overridable (defaults/main.yaml) so the gate
+# can be fronted by a different proxy with the integration flag set to false.
+- name: Ensure Traefik dynamic config directory exists
+  ansible.builtin.file:
+    path: "{{ cap_traefik_dynamic_dir }}"
+    state: directory
+  when: cap_traefik_integration_enabled | default(false) | bool
+  # No owner/mode here: on existing hosts the directory belongs to the
+  # ingress role (traefik:traefik 0700) and must not be re-attributed.
+
+- name: Write Cap gate forwardAuth middleware
+  ansible.builtin.template:
+    src: traefik/cap-gate.middleware.yaml.j2
+    dest: "{{ cap_traefik_dynamic_dir }}/{{ cap_traefik_middleware_file }}"
+    owner: "{{ cap_traefik_file_owner }}"
+    group: "{{ cap_traefik_file_group }}"
+    mode: "{{ cap_traefik_file_mode }}"
+  when: cap_traefik_integration_enabled | default(false) | bool
+  register: cap_traefik_middleware_write
+
+- name: Remove Cap gate middleware when integration is disabled
+  ansible.builtin.file:
+    path: "{{ cap_traefik_dynamic_dir }}/{{ cap_traefik_middleware_file }}"
+    state: absent
+  when: not (cap_traefik_integration_enabled | default(false) | bool)
+  register: cap_traefik_middleware_remove
+
+- name: Record Cap Traefik configuration changes
+  ansible.builtin.set_fact:
+    cap_traefik_restart_required: >-
+      {{ ((cap_traefik_middleware_write | default({})).changed | default(false) | bool) or
+         ((cap_traefik_middleware_remove | default({})).changed | default(false) | bool) }}

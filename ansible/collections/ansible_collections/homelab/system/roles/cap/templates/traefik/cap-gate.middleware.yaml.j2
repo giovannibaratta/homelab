@@ -1,0 +1,28 @@
+# Cap gate forwardAuth middleware — OWNED by homelab.system.cap.
+# Written to {{ cap_traefik_dynamic_dir }}/{{ cap_traefik_middleware_file }}
+# when cap_traefik_integration_enabled is true; removed when
+# false. The host Traefik file provider loads every file in that directory
+# (watch: false, so the caller restarts Traefik after ingress when this
+# file changes), and middleware names are global across files — routers in
+# k8s-routing.yaml reference this as cap-gate@file.
+#
+# Subrequests are dialed directly at the internal Traefik
+# ({{ k8s_ingress_lb_ip }}) on Cap's documented `/.cap/check` endpoint; the
+# subrequest Host header is the bare IP, matched by this role's IngressRoute.
+# Browsers are redirected to the dedicated challenge host (cap_gate_public_url),
+# whose host router (from `challenge:` in k8s_public_routes) deliberately has
+# NO cap middleware — loop prevention.
+#
+# FAIL-CLOSED: if the gate is unreachable, opted-in routers return 500.
+# NEEDS VALIDATION: authResponseHeaders / addAuthCookiesToResponse names and
+# the end-to-end cookie flow (trycap.dev docs).
+http:
+  middlewares:
+    cap-gate:
+      forwardAuth:
+        address: "http://{{ k8s_ingress_lb_ip }}/.cap/check"
+        trustForwardHeader: false
+        authResponseHeaders:
+          - "Set-Cookie"
+        addAuthCookiesToResponse:
+          - "{{ cap_cookie_name }}"

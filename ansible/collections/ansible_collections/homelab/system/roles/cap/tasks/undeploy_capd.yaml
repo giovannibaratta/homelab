@@ -1,0 +1,22 @@
+---
+# Remove the stateless capd workloads and routing. The PVCs
+# are deliberately preserved: they contain the DuckDB
+# analytics, site keys and encrypted secrets.
+- name: Undeploy Capd workload
+  when: not (deploy_capd | default(false) | bool)
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Check whether the Capd namespace exists
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ capd_namespace }}"
+      register: __capd_namespace_info
+
+    - name: Remove Capd workloads, Services and IngressRoute
+      when: __capd_namespace_info.resources | length > 0
+      kubernetes.core.k8s:
+        state: absent
+        definition: "{{ lookup('ansible.builtin.template', 'k8s/capd-undeploy.yaml.j2') | from_yaml_all }}"

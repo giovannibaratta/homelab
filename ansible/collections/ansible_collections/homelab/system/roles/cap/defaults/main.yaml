@@ -1,0 +1,98 @@
+---
+# Cap (trycap.dev) — self-hosted CAPTCHA gate and optional capd dashboard,
+# widget API and siteverify service.
+#
+# This role owns both components and the gate's Traefik integration:
+# namespaces, workloads, Services, IngressRoutes, credentials, and the
+# forwardAuth middleware file/per-route mapping when
+# cap_traefik_integration_enabled is true. Gate sessions are stateless
+# HMAC-SHA256 tokens.
+#
+# The ingress role stays feature-agnostic: the caller passes
+# cap_route_middlewares through its generic ingress_extra_middlewares
+# variable (this role runs before ingress in the play).
+#
+# deploy_cap controls only the gate; deploy_capd controls only the capd app.
+
+deploy_cap: false
+deploy_capd: false
+
+cap_namespace: cap
+
+# Source: https://github.com/tiagozip/cap (gate/).
+cap_gate_image_repository: ghcr.io/tiagozip/cap-gate
+cap_gate_image_digest: "sha256:be50c89aecf070d43e13a0315c5a1cca4bbb0cb2dc7700dd92b40151ecca718e"
+cap_gate_port: 8080
+cap_gate_replicas: 1
+
+# --- capd dashboard, widget API and siteverify (independent component) ---
+# Secrets intentionally have no defaults; values are injected at runtime:
+# capd_admin_key (at least 32 characters; also encrypts stored capd
+# secrets) and capd_redis_password (at least 32 characters).
+capd_namespace: capd
+capd_host: "capd.{{ internal_domain }}"
+
+# capd 4.1.5, source commit af55ec0b278f233750c61748daa8280cc00ed0cf.
+# Digest is the multi-architecture OCI index verified against Docker Hub.
+# Source: https://github.com/tiagozip/cap/tree/capd@4.1.5/capd
+capd_image_repository: docker.io/tiago2/cap
+capd_image_digest: "sha256:5d805b6aefe067d12e010424e4fa2fb9642f5c6bd3821a43b246be88fe63188d"
+capd_port: 3000
+capd_replicas: 1
+capd_storage_class: piraeus-rwo-replicated
+capd_storage_size: 5Gi
+
+capd_redis_port: 6379
+capd_redis_database: 0
+
+# Maximum time to wait for each pod to become Ready during deployment.
+capd_wait_timeout: 180
+
+# Shared contract with homelab.system.ingress (asserted when enabled). The
+# gate has NO dedicated LoadBalancer IP: subrequests are dialed at the
+# internal Traefik (k8s_ingress_lb_ip) and browsers reach the challenge page
+# via the host router for `challenge:` in k8s_public_routes.
+# Required from the caller:
+# cap_challenge_host, cap_cookie_domain, cap_cookie_name.
+
+cap_gate_public_url: "https://{{ cap_challenge_host }}"
+
+# --- capd integration (opt-in) ---
+# The site key pair is provisioned through the capd admin API on EVERY run by
+# tasks/capd_site.yaml (log in with capd_admin_key, find or create the site
+# named capd_site_name, reveal the secret of an existing one).
+
+cap_capd_integration_enabled: false
+
+# Base URL of the capd admin API and of the gate's CAP_ENDPOINT.
+capd_api_url: "https://capd.{{ internal_domain }}"
+
+# Name used to find (or create) the site key in capd.
+capd_site_name: "homelab-gate"
+
+# Header capd trusts for the visitor IP
+capd_ip_header: "X-Forwarded-For"
+
+# AI-agent blocking for the site. Modes: "off" = no blocking, "identified" = block detected
+# agents with high confidence only (the default), "all" = block any detected
+# agent.
+capd_block_agents: "identified"
+capd_allow_verified_agents: false
+
+# --- Traefik integration (opt-in) ---
+# cap_traefik_integration_enabled itself is set by the caller because
+# role defaults are not visible to other roles — the ingress routing template
+# must see the same flag. Everything below is this role's side of the
+# integration contract, all overridable so the gate can be fronted by a
+# different proxy. The middleware file is written/removed by
+# tasks/traefik_integration.yaml whenever the flag changes; the file provider
+# has watch: false.
+# Ownership defaults to root:root 0644: the ingress role's traefik user is
+# defined in its role vars (not visible cross-role), and the Traefik container
+# reads these files through other-permissions. Override to match the ingress
+# role's ownership if preferred.
+cap_traefik_dynamic_dir: "/app/traefik/conf/dynamic"
+cap_traefik_middleware_file: "cap-gate.yaml"
+cap_traefik_file_owner: "root"
+cap_traefik_file_group: "root"
+cap_traefik_file_mode: "0644"

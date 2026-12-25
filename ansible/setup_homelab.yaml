@@ -223,10 +223,26 @@
         - ingress
 
     - ansible.builtin.import_role:
+        name: homelab.system.cap
+      become: true
+      vars:
+        capd_redis_host: "capd-redis-master.redis-system.svc.cluster.local"
+        # Cap gate challenge and session cookie contract.
+        cap_challenge_host: "challenge.{{ internal_domain }}"
+        # COOKIE_DOMAIN env: parent domain so one solve covers all subdomains.
+        cap_cookie_domain: "{{ internal_domain }}"
+        # Must match the gate's CAP_COOKIE_NAME and Traefik addAuthCookiesToResponse.
+        cap_cookie_name: "cap_session"
+      tags:
+        - security
+        - cap
+
+    - ansible.builtin.import_role:
         name: homelab.system.ingress
       become: true
       tags: ingress
       vars:
+        ingress_extra_middlewares: "{{ cap_route_middlewares | default({}) }}"
         ingress_traefik_enable_dhi: true
         ingress_waf_before_crs_rules: >-
           {{ ([lookup('ansible.builtin.template', 'waf/bookorbit-reading-progress.conf.j2')]
@@ -242,6 +258,14 @@
         # Secret bundle value: comma-separated addresses. Missing/empty means
         # no allowed users, so ingress keeps the LAN dashboard closed.
         ingress_auth_allowed_emails: "{{ (ingress_allowed_emails | default('')).split(',') | map('trim') | reject('equalto', '') | unique | list }}"
+
+    - name: Restart Traefik after Cap integration changes
+      ansible.builtin.import_role:
+        name: homelab.system.ingress
+        tasks_from: restart_traefik
+      become: true
+      when: cap_traefik_restart_required | default(false) | bool
+      tags: ingress
 
     - ansible.builtin.import_role:
         name: homelab.system.crowdsec

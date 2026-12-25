@@ -1,0 +1,142 @@
+---
+# Provision the capd site key pair through capd's admin API and enforce
+# the integration settings on every run.
+#
+# Flow:
+# 1. log in with capd_admin_key,
+# 2. find the site named capd_site_name via GET /server/keys,
+# 3. create it with POST /server/keys if missing, otherwise reveal its
+#    secret with GET /server/keys/<siteKey>/secret.
+
+- name: Provision the capd site key pair and enforce integration settings via the capd API
+  when:
+    - __cap_gate_enabled | bool
+    - cap_capd_integration_enabled | default(false) | bool
+  run_once: true
+  block:
+    - name: Validate the agent blocking mode
+      ansible.builtin.assert:
+        that:
+          - capd_block_agents in ['off', 'identified', 'all']
+        fail_msg: "capd_block_agents must be one of: off, identified, all."
+
+    - name: Log in to the capd admin API
+      ansible.builtin.uri:
+        url: "{{ capd_api_url }}/auth/login"
+        method: POST
+        body_format: json
+        body:
+          admin_key: "{{ capd_admin_key }}"
+        return_content: true
+        status_code: 200
+      register: __capd_login
+      no_log: true
+
+    - name: Build the API authorization header
+      ansible.builtin.set_fact:
+        __capd_api_header: >-
+          Bearer {{ {'token': __capd_login.json.session_token,
+                     'hash': __capd_login.json.hashed_token} | to_json | b64encode }}
+      no_log: true
+
+    - name: List the capd site keys
+      ansible.builtin.uri:
+        url: "{{ capd_api_url }}/server/keys"
+        method: GET
+        headers:
+          Authorization: "{{ __capd_api_header }}"
+        return_content: true
+        status_code: 200
+      register: __capd_keys
+
+    - name: Find our site key by name
+      ansible.builtin.set_fact:
+        __capd_existing_site_key: >-
+          {{ (__capd_keys.json | default([]))
+             | selectattr('name', 'equalto', capd_site_name)
+             | map(attribute='siteKey') | list | first | default('') }}
+
+    - name: Create the site key in capd
+      when: __capd_existing_site_key | length == 0
+      ansible.builtin.uri:
+        url: "{{ capd_api_url }}/server/keys"
+        method: POST
+        body_format: json
+        body:
+          name: "{{ capd_site_name }}"
+        headers:
+          Authorization: "{{ __capd_api_header }}"
+        return_content: true
+        status_code: 200
+      register: __capd_created
+      no_log: true
+
+    - name: Record the created site pair
+      when: __capd_existing_site_key | length == 0
+      ansible.builtin.set_fact:
+        __capd_site_key: "{{ __capd_created.json.siteKey }}"
+        __capd_site_secret: "{{ __capd_created.json.secretKey }}"
+      no_log: true
+
+    - name: Reveal the existing site key secret
+      when: __capd_existing_site_key | length > 0
+      ansible.builtin.uri:
+        url: "{{ capd_api_url }}/server/keys/{{ __capd_existing_site_key }}/secret"
+        method: GET
+        headers:
+          Authorization: "{{ __capd_api_header }}"
+        return_content: true
+        status_code: 200
+      register: __capd_revealed
+      no_log: true
+
+    - name: Record the revealed site pair
+      when: __capd_existing_site_key | length > 0
+      ansible.builtin.set_fact:
+        __capd_site_key: "{{ __capd_existing_site_key }}"
+        __capd_site_secret: "{{ __capd_revealed.json.secretKey }}"
+      no_log: true
+
+    - name: Apply the agent blocking config
+      # PUT merges into the existing key config, so only these two settings
+      # are managed here; anything else set in the dashboard is preserved.
+      ansible.builtin.uri:
+        url: "{{ capd_api_url }}/server/keys/{{ __capd_site_key }}/config"
+        method: PUT
+        body_format: json
+        body:
+          blockAgents: "{{ capd_block_agents }}"
+          allowVerifiedAgents: "{{ capd_allow_verified_agents | bool }}"
+        headers:
+          Authorization: "{{ __capd_api_header }}"
+        return_content: true
+        status_code: 200
+
+    - name: Read the capd visitor IP header setting
+      ansible.builtin.uri:
+        url: "{{ capd_api_url }}/server/settings/headers"
+        method: GET
+        headers:
+          Authorization: "{{ __capd_api_header }}"
+        return_content: true
+        status_code: 200
+      register: __capd_headers
+
+    - name: Point capd at the forwarded client IP header
+      # PUT replaces the whole settings object, so country/asn headers are
+      # read above and sent back unchanged; only ipHeader is managed here.
+      # Without this capd records the proxy's socket IP (a Traefik pod IP)
+      # instead of the real visitor IP in events.
+      when: (__capd_headers.json.ipHeader | default('')) != capd_ip_header
+      ansible.builtin.uri:
+        url: "{{ capd_api_url }}/server/settings/headers"
+        method: PUT
+        body_format: json
+        body:
+          ipHeader: "{{ capd_ip_header }}"
+          countryHeader: "{{ __capd_headers.json.countryHeader | default('') }}"
+          asnHeader: "{{ __capd_headers.json.asnHeader | default('') }}"
+        headers:
+          Authorization: "{{ __capd_api_header }}"
+        return_content: true
+        status_code: 200
