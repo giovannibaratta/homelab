@@ -11,21 +11,28 @@
   when: deploy_bookorbit | bool
   run_once: true
   block:
-    - name: Check required values in the secret bundle
+    - name: Check required variables are defined and non-empty
       ansible.builtin.assert:
         that:
-          - (__secrets_bundle_dict | default({})).get(item) is string
-          - (__secrets_bundle_dict | default({})).get(item) | trim | length > 0
+          - bookorbit_jwt_secret is defined and bookorbit_jwt_secret is string and bookorbit_jwt_secret | trim | length > 0
+          - bookorbit_setup_bootstrap_token is defined and bookorbit_setup_bootstrap_token is string and bookorbit_setup_bootstrap_token | trim | length > 0
+          - bookorbit_admin_username is defined and bookorbit_admin_username is string and bookorbit_admin_username | trim | length > 0
+          - bookorbit_admin_name is defined and bookorbit_admin_name is string and bookorbit_admin_name | trim | length > 0
+          - bookorbit_admin_email is defined and bookorbit_admin_email is string and bookorbit_admin_email | trim | length > 0
+          - bookorbit_admin_password is defined and bookorbit_admin_password is string and bookorbit_admin_password | trim | length > 0
+          - bookorbit_db_password is defined and bookorbit_db_password is string and bookorbit_db_password | trim | length > 0
         quiet: true
-        fail_msg: "Set a non-empty string for {{ item }} in the secret bundle."
-      loop:
-        - bookorbit_jwt_secret
-        - bookorbit_setup_bootstrap_token
-        - bookorbit_admin_username
-        - bookorbit_admin_name
-        - bookorbit_admin_email
-        - bookorbit_admin_password
+        fail_msg: >-
+          Define non-empty bookorbit_jwt_secret, bookorbit_setup_bootstrap_token,
+          bookorbit_admin_username, bookorbit_admin_name, bookorbit_admin_email,
+          bookorbit_admin_password and bookorbit_db_password.
 
+    - name: Check required database settings
+      ansible.builtin.assert:
+        that:
+          - bookorbit_db_host is defined and bookorbit_db_host is string and bookorbit_db_host | trim | length > 0
+        quiet: true
+        fail_msg: "Define a non-empty bookorbit_db_host (the PostgreSQL service DNS name)."
 
     - name: Check required OIDC settings
       ansible.builtin.assert:

@@ -230,6 +230,26 @@
             password: "{{ trek_db_password }}"
             backup_enabled: true
 
+    - name: Deploy CloudNativePG Cluster (BookOrbit app database)
+      ansible.builtin.import_role:
+        name: homelab.system.k8s_db
+      tags: k8s-db
+      when: deploy_bookorbit | default(false) | bool
+      vars:
+        k8s_db_clusters:
+          - name: bookorbit-db
+            database: bookorbit
+            storage_size: "10Gi"
+            username: "bookorbit"
+            password: "{{ bookorbit_db_password }}"
+            instances: 1
+            backup_enabled: true
+            post_init_sql:
+              - CREATE EXTENSION IF NOT EXISTS "uuid-ossp"
+              - CREATE EXTENSION IF NOT EXISTS pg_trgm
+              - CREATE EXTENSION IF NOT EXISTS unaccent
+              - CREATE EXTENSION IF NOT EXISTS vector
+
 - name: Deploy Kubernetes monitoring exporters
   hosts: kube_control_plane
   become: true

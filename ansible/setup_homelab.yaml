@@ -531,6 +531,7 @@
       ansible.builtin.import_role:
         name: homelab.apps.bookorbit
       vars:
+        bookorbit_db_host: "bookorbit-db-lb.cnpg-clusters.svc.cluster.local:5432"
         bookorbit_oidc_issuer: "https://idp.{{ internal_domain }}"
         bookorbit_oidc_provider_slug: zitadel
         bookorbit_oidc_provider_name: Zitadel

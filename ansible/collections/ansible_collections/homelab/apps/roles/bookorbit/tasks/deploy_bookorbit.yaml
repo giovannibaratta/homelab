@@ -25,6 +25,7 @@
           data:
             JWT_SECRET: "{{ bookorbit_jwt_secret | b64encode }}"
             SETUP_BOOTSTRAP_TOKEN: "{{ bookorbit_setup_bootstrap_token | b64encode }}"
+            DATABASE_URL: "{{ bookorbit_database_url | b64encode }}"
       no_log: true
 
     - name: Create persistent storage, database, and BookOrbit workload

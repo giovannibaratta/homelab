@@ -12,26 +12,6 @@ spec:
       storage: {{ size | to_json }}
 ---
 {% endfor %}
-apiVersion: postgresql.cnpg.io/v1
-kind: Cluster
-metadata:
-  name: {{ (bookorbit_resource_name ~ '-db') | to_json }}
-  namespace: {{ bookorbit_namespace | to_json }}
-spec:
-  instances: 1
-  imageName: {{ bookorbit_postgres_image | to_json }}
-  bootstrap:
-    initdb:
-      database: bookorbit
-      owner: bookorbit
-      postInitApplicationSQL:
-        - CREATE EXTENSION IF NOT EXISTS "uuid-ossp"
-        - CREATE EXTENSION IF NOT EXISTS pg_trgm
-        - CREATE EXTENSION IF NOT EXISTS vector
-  storage:
-    storageClass: {{ bookorbit_storage_class | to_json }}
-    size: {{ bookorbit_database_size | to_json }}
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -81,8 +61,8 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: {{ (bookorbit_resource_name ~ '-db-app') | to_json }}
-                  key: uri
+                  name: {{ (bookorbit_resource_name ~ '-secrets') | to_json }}
+                  key: DATABASE_URL
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
