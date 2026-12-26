@@ -244,6 +244,11 @@
               - "{{ hostvars['node1'].internal_ip }}/32"
               - "{{ hostvars['node2'].internal_ip }}/32"
               - "{{ hostvars['node3'].internal_ip }}/32"
+              # Gateway VIP: the node holding it sources VIP-destined traffic
+              # from the VIP itself (dev lo) — e.g. terraform on node2
+              # reaching idp.{{ internal_domain }} (verified 2026-12-26:
+              # without this the gate challenges with rule "everyone").
+              - "{{ network_gateway_virtual_ip }}/32"
             action: ALLOW
           - name: zitadel-machine
             path_regex: '^/oauth/v2/(keys|token|introspect|userinfo|revoke|device_authorization)$'
@@ -263,7 +268,11 @@
           {{ ([lookup('ansible.builtin.template', 'waf/bookorbit-reading-progress.conf.j2')]
               if (deploy_bookorbit | default(false) | bool) else [])
              + ([lookup('ansible.builtin.template', 'waf/crowdsec-lapi-gzip.conf.j2')]
-                if (deploy_crowdsec_lapi | default(false) | bool) else []) }}
+                if (deploy_crowdsec_lapi | default(false) | bool) else [])
+             + ([lookup('ansible.builtin.template', 'waf/trek-oauth-loopback.conf.j2')]
+                if (deploy_trek | default(false) | bool) else [])
+             + ([lookup('ansible.builtin.template', 'waf/capd-gate-events.conf.j2')]
+                if (deploy_capd | default(false) | bool) else []) }}
         # Saved credentials may be absent on the first run, before Zitadel is
         # provisioned. Empty inputs let ingress skip OAuth2 Proxy and keep the
         # LAN dashboard closed while retaining loopback access. The next run

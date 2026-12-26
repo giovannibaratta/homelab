@@ -1,0 +1,19 @@
+# Load before CRS. Traefik sets X-Forwarded-Host from the routed hostname
+# when the entrypoint does not trust incoming forwarded headers.
+# The WAF plugin uses its own loopback address in the upstream Host header.
+#
+# Native OAuth clients (RFC 8252) must redirect to a loopback URI such as
+# http://127.0.0.1:PORT/callback. On TREK's OAuth endpoints CRS scores those
+# twice — 931100 (RFI: URL parameter using an IP address) and 934110 (SSRF:
+# cloud provider metadata URL), 5 points each — reaching the inbound blocking
+# threshold (10) and 403ing dynamic client registration, the consent
+# redirect, the token exchange and the consent page's own validation call
+# (GET /api/oauth/authorize/validate, which repeats redirect_uri in the query
+# string — found on first rollout when the exclusion only covered /oauth/*).
+# TREK never fetches redirect URIs server-side (the browser follows them), so
+# remove both rules for the OAuth paths on the TREK host only; every other
+# route keeps the full CRS.
+
+SecRule REQUEST_HEADERS:X-Forwarded-Host "@streq trek.{{ internal_domain | lower }}" \
+    "id:10003,phase:1,pass,nolog,t:none,t:lowercase,chain"
+    SecRule REQUEST_URI "@rx ^/(api/)?oauth/" "t:none,ctl:ruleRemoveById=931100,ctl:ruleRemoveById=934110"

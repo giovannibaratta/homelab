@@ -1,0 +1,19 @@
+# Load before CRS. Traefik sets X-Forwarded-Host from the routed hostname
+# when the entrypoint does not trust incoming forwarded headers.
+# The WAF plugin uses its own loopback address in the upstream Host header.
+#
+# The cap gate posts batches of visitor events to capd (POST
+# /<site-key>/gate/events). The payload embeds raw visitor User-Agent
+# strings, and CRS rule 930120 (LFI OS file access) matches substrings of
+# them — e.g. ".tools/" inside "HetrixTools Uptime Monitoring Bot". Each
+# match scores 5, so batches with two or more matching UAs reach the inbound
+# threshold (10) and are 403'd; the gate reports this as "capd didn't accept
+# the site key and secret". This is machine-to-machine telemetry
+# authenticated by the site secret, not a file-access surface, so remove
+# 930120 for gate event posts on the capd host only; every other route keeps
+# the full CRS.
+
+SecRule REQUEST_HEADERS:X-Forwarded-Host "@streq capd.{{ internal_domain | lower }}" \
+    "id:10004,phase:1,pass,nolog,t:none,t:lowercase,chain"
+    SecRule REQUEST_URI "@endsWith /gate/events" "t:none,chain"
+        SecRule REQUEST_METHOD "@streq POST" "t:none,ctl:ruleRemoveById=930120"
