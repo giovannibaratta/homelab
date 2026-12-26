@@ -4,7 +4,9 @@ metadata:
   name: {{ __k8s_db_cluster_name }}
   namespace: {{ k8s_db_cluster_namespace }}
 spec:
-  instances: 3
+  instances: {{ __k8s_db_instances }}
+  stopDelay: {{ __k8s_db_stop_delay }}
+  smartShutdownTimeout: {{ __k8s_db_smart_shutdown_timeout }}
 
   bootstrap:
     initdb:
@@ -12,6 +14,12 @@ spec:
       owner: {{ __k8s_db_db_user }}
       secret:
         name: {{ __k8s_db_secret_name }}
+{% if __k8s_db_post_init_sql | default([]) | length > 0 %}
+      postInitApplicationSQL:
+{% for sql in __k8s_db_post_init_sql %}
+        - {{ sql | to_json }}
+{% endfor %}
+{% endif %}
 
   affinity:
     podAntiAffinityType: required

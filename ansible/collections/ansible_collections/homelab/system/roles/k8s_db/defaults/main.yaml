@@ -2,6 +2,10 @@
 # Install the complete versioned upstream bundle: CRDs, RBAC, webhooks and operator.
 k8s_db_operator_version: "1.30.1"
 
+# Cluster entries support: name, database, storage_size, username, password,
+# instances (default 3), resources, priority_class_name, backup_enabled,
+# stop_delay, smart_shutdown_timeout and post_init_sql (SQL statements executed
+# once on the application database at cluster creation).
 k8s_db_clusters: []
 k8s_db_cluster_namespace: cnpg-clusters
 
@@ -12,3 +16,12 @@ k8s_db_backup_s3_endpoint: ""
 k8s_db_backup_schedule: "0 0 2 * * *"
 k8s_db_backup_default_retention_policy: "7d"
 k8s_db_backup_compression: "gzip"
+
+# Graceful-shutdown budget for instance pods. stop_delay becomes the pod's
+# terminationGracePeriodSeconds; smart_shutdown_timeout is the window reserved
+# for a smart shutdown before the operator escalates to a fast shutdown, which
+# must fit within the remaining stop_delay budget. Individual clusters can
+# override both via stop_delay / smart_shutdown_timeout keys in
+# k8s_db_clusters entries.
+k8s_db_stop_delay: 300
+k8s_db_smart_shutdown_timeout: 60
