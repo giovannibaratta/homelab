@@ -1,0 +1,14 @@
+{% for name, size in [('data', k8s_trek_data_size), ('uploads', k8s_trek_uploads_size)] %}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ (k8s_trek_release_name ~ '-' ~ name) | to_json }}
+  namespace: {{ k8s_trek_namespace | to_json }}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ k8s_trek_storage_class | to_json }}
+  resources:
+    requests:
+      storage: {{ size | to_json }}
+---
+{% endfor %}

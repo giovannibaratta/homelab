@@ -1,0 +1,51 @@
+---
+- name: Validate shared TREK enablement
+  ansible.builtin.include_role:
+    name: homelab.system.validate_shared_inventory
+  vars:
+    shared_inventory_variables:
+      - deploy_trek
+
+- name: Validate TREK setup inputs
+  when: deploy_trek | bool
+  run_once: true
+  block:
+    - name: Check required variables are defined and non-empty
+      ansible.builtin.assert:
+        that:
+          - trek_db_password is defined and trek_db_password is string and trek_db_password | trim | length > 0
+          - trek_encryption_key is defined and trek_encryption_key is string and trek_encryption_key | trim | length > 0
+        quiet: true
+        fail_msg: "Define non-empty trek_db_password and trek_encryption_key."
+
+    - name: Check the encryption key format
+      ansible.builtin.assert:
+        that:
+          - (trek_encryption_key | default('')) is match('^[0-9a-f]{64}$')
+        quiet: true
+        fail_msg: "trek_encryption_key must be 64 lowercase hex characters (openssl rand -hex 32)."
+
+    - name: Check required database settings
+      ansible.builtin.assert:
+        that:
+          - k8s_trek_db_host is defined and k8s_trek_db_host is string and k8s_trek_db_host | trim | length > 0
+        quiet: true
+        fail_msg: "Define a non-empty k8s_trek_db_host (the PostgreSQL service DNS name)."
+
+    - name: Check required OIDC settings
+      ansible.builtin.assert:
+        that:
+          - k8s_trek_oidc_client_id is defined and k8s_trek_oidc_client_id is string and k8s_trek_oidc_client_id | trim | length > 0
+          - k8s_trek_oidc_client_secret is defined and k8s_trek_oidc_client_secret is string and k8s_trek_oidc_client_secret | trim | length > 0
+        quiet: true
+        fail_msg: "Define non-empty k8s_trek_oidc_client_id and k8s_trek_oidc_client_secret (the OIDC client credentials for this instance)."
+
+- name: Determine if any TREK component is enabled
+  ansible.builtin.set_fact:
+    __k8s_trek_any_enabled: "{{ deploy_trek | default(false) | bool }}"
+
+- name: Deploy TREK
+  ansible.builtin.import_tasks: deploy_k8s_trek.yaml
+
+- name: Undeploy TREK
+  ansible.builtin.import_tasks: undeploy_k8s_trek.yaml

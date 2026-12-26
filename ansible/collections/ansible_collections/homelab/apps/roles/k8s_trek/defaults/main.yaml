@@ -1,0 +1,48 @@
+---
+deploy_trek: false
+
+k8s_trek_namespace: trek
+k8s_trek_release_name: trek
+k8s_trek_kubeconfig: /etc/kubernetes/admin.conf
+k8s_trek_hostname: "trek.{{ internal_domain }}"
+
+# Upstream chart and image pins. Bump them together: the chart defaults the
+# image tag to its appVersion.
+k8s_trek_chart_repo_name: trek
+k8s_trek_chart_repo_url: "https://chart.liketrek.com"
+k8s_trek_chart_version: "5.3.0"
+k8s_trek_image_repository: mauriceboe/trek
+k8s_trek_image_tag: "5.3.0"
+
+# App PVCs are created by this role, not by the chart, so that helm uninstall
+# can never cascade-delete them. Backed by Piraeus/Linstor.
+k8s_trek_storage_class: piraeus-rwo-replicated
+k8s_trek_data_size: 10Gi
+k8s_trek_uploads_size: 10Gi
+
+k8s_trek_db_name: trek
+k8s_trek_db_user: trek
+# ansibles urlencode keeps '/' literal, but '/' must be percent-encoded inside
+# a URI password (it would otherwise terminate the userinfo section), so
+# replace it explicitly. TREK requires @ : / # to be percent-encoded.
+k8s_trek_db_url: "postgres://{{ k8s_trek_db_user }}:{{ trek_db_password | urlencode | replace('/', '%2F') }}@{{ k8s_trek_db_host }}:5432/{{ k8s_trek_db_name }}?sslmode=disable"
+
+k8s_trek_tz: UTC
+k8s_trek_log_level: info
+
+# Zitadel OIDC.
+k8s_trek_oidc_issuer: "https://idp.{{ internal_domain }}"
+k8s_trek_oidc_display_name: Zitadel
+k8s_trek_oidc_only: true
+k8s_trek_oidc_admin_claim: groups
+k8s_trek_oidc_admin_value: "{{ trek_oidc_admin_role | default('admin') }}"
+k8s_trek_oidc_username_claim: preferred_username
+
+# Two proxy hops sit in front of the pod: the host Traefik and the k8s ingress
+# Traefik. The k8s ingress trusts forwarded headers from host IPs, so
+# X-Forwarded-Proto survives the chain. Keep FORCE_HTTPS off until that chain
+# is verified on the running instance: a broken header makes the app
+# redirect-loop instead of failing closed. Cookies are already Secure via
+# NODE_ENV=production.
+k8s_trek_trust_proxy: 2
+k8s_trek_force_https: false

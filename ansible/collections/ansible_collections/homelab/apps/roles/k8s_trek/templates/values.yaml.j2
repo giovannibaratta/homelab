@@ -1,0 +1,99 @@
+fullnameOverride: {{ k8s_trek_release_name | to_json }}
+
+image:
+  repository: {{ k8s_trek_image_repository | to_json }}
+  tag: {{ k8s_trek_image_tag | to_json }}
+  pullPolicy: IfNotPresent
+
+# One replica with Recreate is an upstream chart invariant: TREK keeps rate
+# limits, the permission cache and WebSocket sessions in process memory, and
+# the new pod migrates the database on start. Do not override.
+updateStrategy: Recreate
+
+# Restricted-PSA compliant. The upstream entrypoint supports starting directly
+# as the node user: its non-root branch skips the chown/setpriv logic entirely
+# (server/scripts/entrypoint.sh), and the chart ships this profile as its own
+# hardening example — so no capabilities and no namespace exception are needed.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 3000
+
+env:
+  NODE_ENV: production
+  PORT: "3000"
+  TZ: {{ k8s_trek_tz | to_json }}
+  LOG_LEVEL: {{ k8s_trek_log_level | to_json }}
+  APP_URL: {{ ('https://' ~ k8s_trek_hostname) | to_json }}
+  ALLOWED_ORIGINS: {{ ('https://' ~ k8s_trek_hostname) | to_json }}
+  TRUST_PROXY: {{ k8s_trek_trust_proxy | string | to_json }}
+  FORCE_HTTPS: {{ ('true' if (k8s_trek_force_https | bool) else 'false') | to_json }}
+  # Cluster DNS resolves the Zitadel issuer to a private ingress VIP; without
+  # this the server's outbound guard blocks the OIDC discovery/token calls.
+  ALLOW_INTERNAL_NETWORK: "true"
+  OIDC_ISSUER: {{ k8s_trek_oidc_issuer | to_json }}
+  OIDC_CLIENT_ID: {{ k8s_trek_oidc_client_id | to_json }}
+  OIDC_DISPLAY_NAME: {{ k8s_trek_oidc_display_name | to_json }}
+  OIDC_ONLY: {{ ('true' if (k8s_trek_oidc_only | bool) else 'false') | to_json }}
+  OIDC_ADMIN_CLAIM: {{ k8s_trek_oidc_admin_claim | to_json }}
+  OIDC_ADMIN_VALUE: {{ k8s_trek_oidc_admin_value | to_json }}
+  OIDC_USERNAME_CLAIM: {{ k8s_trek_oidc_username_claim | to_json }}
+
+# Runtime secrets are provisioned by this role, not by the chart.
+existingSecret: {{ (k8s_trek_release_name ~ '-secrets') | to_json }}
+database:
+  existingSecret: {{ (k8s_trek_release_name ~ '-secrets') | to_json }}
+  existingSecretKey: TREK_DB_URL
+
+# PVCs are created by this role so that helm uninstall cannot delete them.
+persistence:
+  enabled: true
+  data:
+    existingClaim: {{ (k8s_trek_release_name ~ '-data') | to_json }}
+  uploads:
+    existingClaim: {{ (k8s_trek_release_name ~ '-uploads') | to_json }}
+
+# Picked up by the k8s ingress Traefik. The host Traefik router generated from
+# k8s_internal_routes.trek forwards to it and applies default-chain@file.
+ingress:
+  enabled: true
+  className: traefik
+  annotations: {}
+  hosts:
+    - host: {{ k8s_trek_hostname | to_json }}
+      paths:
+        - /
+  tls: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+# The upstream compose file gives the container a 128m tmpfs at /tmp.
+extraVolumes:
+  - name: tmp
+    emptyDir:
+      medium: Memory
+      sizeLimit: 128Mi
+extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp

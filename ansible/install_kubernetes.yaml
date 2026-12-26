@@ -216,6 +216,20 @@
                 cpu: "1000m"
                 memory: "1Gi"
 
+    - name: Deploy CloudNativePG Cluster (TREK app database)
+      ansible.builtin.import_role:
+        name: homelab.system.k8s_db
+      tags: k8s-db
+      when: deploy_trek | default(false) | bool
+      vars:
+        k8s_db_clusters:
+          - name: trek-db
+            database: trek
+            storage_size: "5Gi"
+            username: "trek"
+            password: "{{ trek_db_password }}"
+            backup_enabled: true
+
 - name: Deploy Kubernetes monitoring exporters
   hosts: kube_control_plane
   become: true

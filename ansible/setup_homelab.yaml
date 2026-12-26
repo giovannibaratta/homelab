@@ -328,6 +328,8 @@
               - ingress_auth_client_id
               - ingress_auth_client_secret
               - bookorbit_client_id
+              - trek_client_id
+              - trek_client_secret
               - netbird_client_id
               - netbird_client_secret
           become: true
@@ -538,6 +540,23 @@
         bookorbit_oidc_allow_local_issuers: true
       become: true
       tags: bookorbit
+
+    - name: Read published IDP outputs for TREK
+      when: deploy_trek | default(false) | bool
+      ansible.builtin.import_role:
+        name: homelab.system.s3_read_config
+      become: true
+      tags: k8s-trek
+
+    - name: Manage TREK lifecycle
+      ansible.builtin.import_role:
+        name: homelab.apps.k8s_trek
+      vars:
+        k8s_trek_oidc_client_id: "{{ (s3_read_config_outputs | default({})).get('trek_client_id', '') }}"
+        k8s_trek_oidc_client_secret: "{{ (s3_read_config_outputs | default({})).get('trek_client_secret', '') }}"
+        k8s_trek_db_host: "trek-db-lb.cnpg-clusters.svc.cluster.local"
+      become: true
+      tags: k8s-trek
 
     - name: Deploy Pinchflat
       when: deploy_pinchflat | default(false) | bool

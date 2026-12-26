@@ -1,0 +1,58 @@
+---
+- name: Deploy TREK resources
+  when: deploy_trek | bool
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ k8s_trek_kubeconfig }}"
+  block:
+    - name: Ensure the Helm CLI is installed
+      ansible.builtin.import_role:
+        name: homelab.utils.helm_cli
+
+    - name: Create the TREK namespace
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k8s_trek_kubeconfig }}"
+        api_version: v1
+        kind: Namespace
+        name: "{{ k8s_trek_namespace }}"
+        state: present
+
+    - name: Create the TREK data and uploads PVCs
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k8s_trek_kubeconfig }}"
+        state: present
+        definition: "{{ lookup('ansible.builtin.template', 'pvc.yaml.j2') | from_yaml_all | list }}"
+
+    - name: Provision TREK runtime secrets
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k8s_trek_kubeconfig }}"
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: "{{ k8s_trek_release_name }}-secrets"
+            namespace: "{{ k8s_trek_namespace }}"
+          type: Opaque
+          stringData:
+            ENCRYPTION_KEY: "{{ trek_encryption_key }}"
+            TREK_DB_URL: "{{ k8s_trek_db_url }}"
+            OIDC_CLIENT_SECRET: "{{ k8s_trek_oidc_client_secret }}"
+      no_log: true
+
+    - name: Add the TREK Helm repository
+      kubernetes.core.helm_repository:
+        name: "{{ k8s_trek_chart_repo_name }}"
+        repo_url: "{{ k8s_trek_chart_repo_url }}"
+        force_update: true
+
+    - name: Deploy TREK via Helm
+      kubernetes.core.helm:
+        kubeconfig: "{{ k8s_trek_kubeconfig }}"
+        name: "{{ k8s_trek_release_name }}"
+        chart_ref: "{{ k8s_trek_chart_repo_name }}/trek"
+        chart_version: "{{ k8s_trek_chart_version }}"
+        release_namespace: "{{ k8s_trek_namespace }}"
+        create_namespace: false
+        state: present
+        values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"

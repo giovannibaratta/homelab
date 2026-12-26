@@ -1,0 +1,29 @@
+---
+- name: Remove the disabled TREK workload
+  when: not (deploy_trek | default(false) | bool)
+  run_once: true
+  environment:
+    K8S_AUTH_KUBECONFIG: "{{ k8s_trek_kubeconfig }}"
+  block:
+    # The PVCs, the runtime Secret and the CNPG cluster are deliberately NOT
+    # removed: undeploy must preserve data, logs and credentials. The PVCs are
+    # created outside the Helm release (existingClaim), so uninstalling the
+    # release cannot cascade-delete them.
+    - name: Check whether the TREK Helm release exists
+      ansible.builtin.command:
+        cmd: >-
+          helm status {{ k8s_trek_release_name }}
+          --namespace {{ k8s_trek_namespace }}
+          --kubeconfig {{ k8s_trek_kubeconfig }}
+      register: __k8s_trek_helm_status
+      changed_when: false
+      failed_when: false
+
+    - name: Uninstall the TREK Helm release
+      kubernetes.core.helm:
+        kubeconfig: "{{ k8s_trek_kubeconfig }}"
+        name: "{{ k8s_trek_release_name }}"
+        release_namespace: "{{ k8s_trek_namespace }}"
+        state: absent
+        wait: true
+      when: __k8s_trek_helm_status.rc == 0

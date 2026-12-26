@@ -48,6 +48,8 @@ home:
         captcha: false
       books:
         enabled: "{{ (deploy_bookorbit | bool) and not (bookorbit_public | bool) }}"
+      trek:
+        enabled: "{{ deploy_trek | default(false) | bool }}"
       git:
       ui.k8s:
       coder:
@@ -76,6 +78,7 @@ home:
     deploy_seerr: true
     deploy_bookorbit: true
     bookorbit_public: true
+    deploy_trek: true
     deploy_logging: false
     deploy_home_assistant: false
     deploy_remote_control: false
@@ -100,6 +103,14 @@ home:
     k8s_netbird_deploy_management: true
     k8s_netbird_deploy_relay: true
     k8s_netbird_deploy_coturn: true
+
+    # Zitadel project role key that maps to the TREK admin role (OIDC_ADMIN_VALUE).
+    # The Zitadel groups-claim action injects project roles into the `groups` claim.
+    trek_oidc_admin_role: "admin"
+    # Map quoted Zitadel user IDs to trek project roles, e.g. "123456789": ["admin"].
+    # Without grants, only the first SSO login becomes admin (OIDC-only install);
+    # later users stay regular until an admin promotes them in Admin > Users.
+    trek_zitadel_user_grants: {}
 
     bookorbit_oidc_group_mappings:
       bookorbit_reader: library_download
@@ -139,6 +150,14 @@ home:
         id_token_userinfo_assertion: true
         project_roles: "{{ bookorbit_oidc_group_mappings.keys() | list }}"
         user_grants: "{{ bookorbit_zitadel_user_grants }}"
+      - name: trek
+        redirect_uris:
+          - "https://trek.{{ internal_domain }}/api/auth/oidc/callback"
+        app_type: "OIDC_APP_TYPE_WEB"
+        auth_method_type: "OIDC_AUTH_METHOD_TYPE_BASIC"
+        id_token_userinfo_assertion: true
+        project_roles: "{{ [trek_oidc_admin_role] }}"
+        user_grants: "{{ trek_zitadel_user_grants }}"
     #### Shared deployment variables #####
     linstor_volume_group: linstor_vg
     linstor_thin_pool: thin_pool
