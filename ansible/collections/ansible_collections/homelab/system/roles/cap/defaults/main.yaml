@@ -25,6 +25,20 @@ cap_gate_image_digest: "sha256:be50c89aecf070d43e13a0315c5a1cca4bbb0cb2dc7700dd9
 cap_gate_port: 8080
 cap_gate_replicas: 1
 
+# Custom gate policy rules. When non-empty the role renders them into the
+# cap-gate-policy ConfigMap, mounts it at /etc/cap and sets CAP_POLICY to
+# /etc/cap/policy.yaml. CAP_POLICY is a file path that REPLACES the image's
+# bundled default policy, so the rendered file re-adds the bundled imports
+# (mirroring the pinned digest's default) and inserts these rules before the
+# catch-all `everyone: .* -> CHALLENGE`; the gate evaluates rules in list
+# order and the first match wins. Rule fields follow the upstream schema:
+# name plus any of path_regex, user_agent_regex, headers_regex,
+# remote_addresses, expression, signed_agents, rate_limit, and action
+# (ALLOW, CHALLENGE, DENY, WEIGH). Empty = no CAP_POLICY, bundled default.
+# Needed whenever machine clients (OIDC token/JWKS, scrapers, internal
+# services) must not be challenged.
+cap_gate_policy_rules: []
+
 # --- capd dashboard, widget API and siteverify (independent component) ---
 # Secrets intentionally have no defaults; values are injected at runtime:
 # capd_admin_key (at least 32 characters; also encrypts stored capd
@@ -48,10 +62,6 @@ capd_redis_database: 0
 # Maximum time to wait for each pod to become Ready during deployment.
 capd_wait_timeout: 180
 
-# Shared contract with homelab.system.ingress (asserted when enabled). The
-# gate has NO dedicated LoadBalancer IP: subrequests are dialed at the
-# internal Traefik (k8s_ingress_lb_ip) and browsers reach the challenge page
-# via the host router for `challenge:` in k8s_public_routes.
 # Required from the caller:
 # cap_challenge_host, cap_cookie_domain, cap_cookie_name.
 
@@ -70,8 +80,12 @@ capd_api_url: "https://capd.{{ internal_domain }}"
 # Name used to find (or create) the site key in capd.
 capd_site_name: "homelab-gate"
 
-# Header capd trusts for the visitor IP
-capd_ip_header: "X-Forwarded-For"
+# Header capd trusts for the visitor IP. capd takes the RIGHTMOST comma-separated
+# value of the configured header, so behind chained proxies an X-Forwarded-For
+# list yields the last proxy's appended hop rather than the original client. A
+# single-valued header that the first trusted proxy strips and re-stamps with
+# the real peer IP is the reliable choice in that setup.
+capd_ip_header: "X-Real-Ip"
 
 # AI-agent blocking for the site. Modes: "off" = no blocking, "identified" = block detected
 # agents with high confidence only (the default), "all" = block any detected

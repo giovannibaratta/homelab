@@ -21,7 +21,23 @@ http:
     cap-gate:
       forwardAuth:
         address: "http://{{ k8s_ingress_lb_ip }}/.cap/check"
-        trustForwardHeader: false
+        # Keep the forwarding headers on the auth subrequest instead of
+        # deleting them. The default (false) deletes every managed forwarding
+        # header from the subrequest, including the client-IP header that the
+        # entrypoint of this same proxy stamps on each request; keeping it
+        # lets the auth service evaluate the real client IP instead of an
+        # intermediate hop address.
+        #
+        # RISK / INVARIANT: keeping forwarding headers is only safe because
+        # the entrypoint of this proxy strips client-supplied forwarding
+        # headers before any router middleware runs — its default posture
+        # when no trusted sources are configured on the entrypoint. If the
+        # entrypoint is ever configured to trust specific client sources,
+        # headers supplied by those sources would be kept as well and could
+        # spoof the client identity seen by the auth service. Re-verify this
+        # flag whenever entrypoint trust settings change, and keep the
+        # entrypoint trust list empty.
+        trustForwardHeader: true
         authResponseHeaders:
           - "Set-Cookie"
         addAuthCookiesToResponse:

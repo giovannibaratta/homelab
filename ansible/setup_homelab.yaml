@@ -233,6 +233,21 @@
         cap_cookie_domain: "{{ internal_domain }}"
         # Must match the gate's CAP_COOKIE_NAME and Traefik addAuthCookiesToResponse.
         cap_cookie_name: "cap_session"
+        # Internal machine traffic bypasses the challenge by source range; Zitadel's OAuth
+        # machine endpoints stay reachable for any client.
+        cap_gate_policy_rules:
+          - name: internal-cluster
+            # Pod subnet plus every k8s node (terraform runs on the nodes).
+            # Add a line per node when the cluster grows.
+            remote_addresses:
+              - "{{ kube_pods_subnet }}"
+              - "{{ hostvars['node1'].internal_ip }}/32"
+              - "{{ hostvars['node2'].internal_ip }}/32"
+              - "{{ hostvars['node3'].internal_ip }}/32"
+            action: ALLOW
+          - name: zitadel-machine
+            path_regex: '^/oauth/v2/(keys|token|introspect|userinfo|revoke|device_authorization)$'
+            action: ALLOW
       tags:
         - security
         - cap

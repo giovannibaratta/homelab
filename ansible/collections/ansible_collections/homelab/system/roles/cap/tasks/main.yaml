@@ -43,6 +43,18 @@
   no_log: true
   when: __cap_gate_enabled | bool
 
+- name: Validate Cap gate policy rules
+  ansible.builtin.assert:
+    that:
+      - cap_gate_policy_rules | default([]) | type_debug == 'list'
+      - cap_gate_policy_rules | default([]) | selectattr('name', 'undefined') | list | length == 0
+      - cap_gate_policy_rules | default([]) | selectattr('action', 'undefined') | list | length == 0
+      - cap_gate_policy_rules | default([]) | map(attribute='action', default='') | map('upper') | list | difference(['ALLOW', 'CHALLENGE', 'DENY', 'WEIGH']) | length == 0
+    fail_msg: >-
+      cap_gate_policy_rules must be a list of rules, each with a name and an
+      action of ALLOW, CHALLENGE, DENY or WEIGH (case-insensitive).
+  when: __cap_gate_enabled | bool
+
 - name: Validate Capd configuration
   ansible.builtin.assert:
     that:

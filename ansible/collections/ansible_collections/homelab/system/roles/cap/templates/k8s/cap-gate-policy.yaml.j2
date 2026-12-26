@@ -1,0 +1,26 @@
+{% set imports = [
+  {'import': '(cap)/bad-clients.yaml'},
+  {'import': '(cap)/ai-crawlers.yaml'},
+  {'import': '(cap)/signed-bots.yaml', 'except': ['signed-security', 'signed-ai-crawlers', 'signed-other']},
+  {'import': '(cap)/search-engines.yaml'},
+  {'import': '(cap)/fake-search-engines.yaml'},
+  {'import': '(cap)/link-previews.yaml'},
+  {'import': '(cap)/well-known.yaml'}
+] %}
+{% set bots = imports + (cap_gate_policy_rules | default([])) + [{'name': 'everyone', 'path_regex': '.*', 'action': 'CHALLENGE'}] %}
+{% set policy = {'bots': bots, 'status_codes': {'CHALLENGE': 200, 'DENY': 403}} %}
+# Cap gate policy ConfigMap. CAP_POLICY (a file path) replaces the image's
+# bundled default policy entirely, so the import block above mirrors the
+# bundled default of the pinned image digest and cap_gate_policy_rules are
+# inserted before the catch-all: the gate evaluates rules in list order and
+# the first match wins. Rule schema: upstream cap-gate policies documentation.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cap-gate-policy
+  namespace: {{ cap_namespace }}
+  labels:
+    app.kubernetes.io/name: cap-gate
+data:
+  policy.yaml: |
+{{ policy | to_nice_yaml(indent=2, width=999) | indent(8, true) }}

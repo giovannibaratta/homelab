@@ -22,6 +22,12 @@
         definition: "{{ lookup('template', 'k8s/cap-secret.yaml.j2') | from_yaml_all }}"
       no_log: true
 
+    - name: Apply Cap gate policy ConfigMap
+      # Absent when the rules list is empty, so emptying it takes effect too.
+      kubernetes.core.k8s:
+        state: "{{ (cap_gate_policy_rules | default([]) | length > 0) | ternary('present', 'absent') }}"
+        definition: "{{ lookup('template', 'k8s/cap-gate-policy.yaml.j2') | from_yaml }}"
+
     - name: Apply Cap gate deployment and service
       kubernetes.core.k8s:
         state: present

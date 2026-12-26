@@ -33,6 +33,12 @@ ports:
         # address, allocated from the pod subnet (e.g. host Traefik forwarding
         # to a co-located replica).
         - "{{ kube_pods_subnet }}"
+        # Host Traefik (podman) reaches this ingress from its container IP on
+        # the podman bridge pool (10.89.0.0/16 on every node), not from a node
+        # IP. Without trusting that pool, the original client's X-Forwarded-For
+        # is dropped here and backends (incl. the cap gate's client-IP check)
+        # see k8s Traefik pod IPs instead of real client IPs.
+        - "10.89.0.0/16"
 {% for host in groups['k8s_cluster'] | default([]) | unique %}
         - "{{ hostvars[host].internal_ip }}/32"
 {% endfor %}
@@ -50,6 +56,12 @@ ports:
         # address, allocated from the pod subnet (e.g. host Traefik forwarding
         # to a co-located replica).
         - "{{ kube_pods_subnet }}"
+        # Host Traefik (podman) reaches this ingress from its container IP on
+        # the podman bridge pool (10.89.0.0/16 on every node), not from a node
+        # IP. Without trusting that pool, the original client's X-Forwarded-For
+        # is dropped here and backends (incl. the cap gate's client-IP check)
+        # see k8s Traefik pod IPs instead of real client IPs.
+        - "10.89.0.0/16"
 {% for host in groups['k8s_cluster'] | default([]) | unique %}
         - "{{ hostvars[host].internal_ip }}/32"
 {% endfor %}

@@ -9,3 +9,9 @@ kind: Service
 metadata:
   name: cap-gate
   namespace: {{ cap_namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cap-gate-policy
+  namespace: {{ cap_namespace }}
