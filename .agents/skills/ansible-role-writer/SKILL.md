@@ -11,6 +11,8 @@ Rules for writing or changing roles in `ansible/collections/ansible_collections/
 
 - Never give a secret variable a default in `defaults/main.yaml` — not `""`, not a placeholder. Leave it undefined; the value is injected at runtime by Ansible. Validate the presence of the value in the role: when the feature is enabled, `assert` the variable `is defined` and non-empty, with `no_log: true`.
 
+- Roles must not reference the secret bundle or its internals (`secret_bundle`, `__secrets_bundle_dict`). The main playbook unpacks secrets into plain variables before roles run (`homelab.utils.render_variables`); roles only consume and validate those plain variables, e.g. `assert` that `foo is defined and foo is string and foo | trim | length > 0`.
+
 - In Kubernetes, passwords and keys go in `Secret` resources, never in ConfigMaps or rendered manifests committed with values unless unavoidable.
 
 ## Deploy / undeploy lifecycle
