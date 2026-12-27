@@ -56,8 +56,8 @@ When exposing any web service or creating/modifying Traefik routes:
    - **Opt-out only when strictly needed**: Use alternative chains (e.g. rate limiting + concurrency control, bypassing WAF) only for services that break under deep packet inspection (e.g., VPN, gRPC, or streaming services).
 
 3. **Kubernetes Ingress**:
-   - Add new public Kubernetes domains to `k8s_public_domains` in `inventory/home.yaml`. `homelab.system.ingress` (`k8s-routing.yaml.j2`) will automatically generate the public Traefik routers with all 3 security layers.
-   - Add internal-only Kubernetes domains to `k8s_internal_domains`.
+   - Add new public Kubernetes domains to `k8s_public_routes` in `inventory/home.yaml`. `homelab.system.ingress` (`k8s-routing.yaml.j2`) will automatically generate the public Traefik routers with all 3 security layers.
+   - Add internal-only Kubernetes domains to `k8s_internal_routes`.
 
 4. **Podman / Container Services**:
    - When defining Quadlet container labels for exposed services, ALWAYS default to:
