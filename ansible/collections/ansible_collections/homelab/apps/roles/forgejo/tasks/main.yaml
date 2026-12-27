@@ -61,6 +61,28 @@
     values: "{{ lookup('template', 'values.yaml.j2') | from_yaml }}"
   run_once: true
 
+# The forgejo chart does not expose a podLabels value. Apply the label via
+# server-side apply with a separate field manager — SSA tracks ownership
+# per-field, so helm upgrades (which own the other fields) never revert it.
+# The label marks this pod as a database client for network policy selection.
+- name: Forgejo | Label pod template for DB client access
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: forgejo
+        namespace: "{{ forgejo_namespace }}"
+      spec:
+        template:
+          metadata:
+            labels:
+              homelab.io/db-client: forgejo-db
+    server_side_apply:
+      field_manager: ansible-forgejo-labels
+  run_once: true
+
 - name: Forgejo | Apply Traefik routing configuration
   kubernetes.core.k8s:
     state: present

@@ -28,6 +28,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: {{ bookorbit_resource_name | to_json }}
+        homelab.io/db-client: bookorbit-db
     spec:
       automountServiceAccountToken: false
       securityContext:

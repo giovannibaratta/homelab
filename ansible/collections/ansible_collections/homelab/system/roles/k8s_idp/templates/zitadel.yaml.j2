@@ -70,6 +70,7 @@ spec:
     metadata:
       labels:
         app: zitadel
+        homelab.io/db-client: zitadeldb
     spec:
       priorityClassName: "{{ k8s_idp_priority_class_name }}"
       securityContext:

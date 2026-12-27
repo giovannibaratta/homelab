@@ -56,3 +56,25 @@
         create_namespace: false
         state: present
         values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+
+    # The trek chart does not expose a podLabels value. Apply the label via
+    # server-side apply with a separate field manager — SSA tracks ownership
+    # per-field, so helm upgrades (which own the other fields) never revert it.
+    # The label marks this pod as a database client for network policy selection.
+    - name: Label TREK pod template for DB client access
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k8s_trek_kubeconfig }}"
+        state: present
+        definition:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: "{{ k8s_trek_release_name }}"
+            namespace: "{{ k8s_trek_namespace }}"
+          spec:
+            template:
+              metadata:
+                labels:
+                  homelab.io/db-client: trek-db
+        server_side_apply:
+          field_manager: ansible-trek-labels

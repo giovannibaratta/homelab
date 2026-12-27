@@ -189,7 +189,6 @@ home:
       deploy_mediastack: false
       deploy_logging: false
       deploy_home_assistant: false
-      deploy_coder: false
       deploy_mqtt: false
       deploy_idp: false
       deploy_netbird: false
@@ -244,7 +243,6 @@ home:
       # The configured REST sensors need this HTTPS route ready before setup.
       home_assistant_startup_urls:
         - "https://prometheus.{{ internal_domain }}/-/ready"
-      deploy_coder: true
       deploy_mqtt: true
       deploy_idp: true
       deploy_netbird: false
@@ -293,7 +291,6 @@ home:
       deploy_mediastack: false
       deploy_logging: true
       deploy_home_assistant: false
-      deploy_coder: false
       deploy_mqtt: false
       deploy_idp: false
       deploy_netbird: false
