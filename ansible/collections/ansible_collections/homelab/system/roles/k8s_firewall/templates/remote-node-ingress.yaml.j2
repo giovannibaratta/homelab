@@ -1,0 +1,48 @@
+# CiliumClusterwideNetworkPolicy "remote-node-ingress": allows inbound
+# traffic from other cluster nodes (entity "remote-node") to all pod
+# endpoints, restricted to observed infrastructure ports only.
+#
+# Entity "remote-node" in Cilium means: any IP address belonging to
+# another node in the same Kubernetes cluster. Cilium learns node IPs
+# from Kubernetes Node objects. A packet arriving from a known peer
+# node IP is classified as "remote-node" regardless of which process
+# on that node sent it — Cilium classifies by source IP, not by
+# process identity. A non-k8s process on node A using the node IP
+# would therefore match this entity. Traffic from IPs that are neither
+# pod IPs nor known node IPs is classified as "world" and is not
+# allowed by any rule here.
+#
+# Observed cross-node host->pod flows use only these ports:
+#
+#   port 53   TCP+UDP  node-local DNS cache on node A -> coredns pod
+#                       on node B (upstream resolution when the local
+#                       cache misses)
+#   port 8000 TCP      host reverse proxy on node A -> k8s ingress
+#                       traefik pod on node B (cross-node forwarding
+#                       when the traefik pod is not on the same node
+#                       as the host proxy)
+#   port 9443 TCP      kube-apiserver on node A -> admission webhook
+#                       pod on node B (webhook endpoints are pod
+#                       backends; the apiserver runs as a static pod
+#                       on every control-plane node)
+#
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: remote-node-ingress
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEntities:
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+            - port: "8000"
+              protocol: TCP
+            - port: "9443"
+              protocol: TCP

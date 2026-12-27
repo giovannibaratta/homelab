@@ -1,0 +1,21 @@
+# CiliumClusterwideNetworkPolicy "dns-egress": allows all pod endpoints
+# to resolve DNS via the node-local DNS cache (entity "host", port 53
+# UDP+TCP). The node-local DNS VIP (169.254.25.10) is a host-level
+# address, so it matches the "host" entity. Upstream resolution from the
+# node-local cache to coredns is host->pod traffic, covered by
+# host-ingress.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: dns-egress
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP

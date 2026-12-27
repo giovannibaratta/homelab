@@ -5,3 +5,21 @@
     state: present
     definition: "{{ lookup('ansible.builtin.template', 'discovery-deny-all.yaml.j2') | from_yaml }}"
   run_once: true
+
+- name: Apply DNS egress CiliumClusterwideNetworkPolicy
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'dns-egress.yaml.j2') | from_yaml }}"
+  run_once: true
+
+- name: Apply host ingress CiliumClusterwideNetworkPolicy
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'host-ingress.yaml.j2') | from_yaml }}"
+  run_once: true
+
+- name: Apply remote-node ingress CiliumClusterwideNetworkPolicy
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'remote-node-ingress.yaml.j2') | from_yaml }}"
+  run_once: true

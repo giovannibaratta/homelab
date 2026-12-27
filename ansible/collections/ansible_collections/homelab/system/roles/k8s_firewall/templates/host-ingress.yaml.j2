@@ -1,0 +1,33 @@
+# CiliumClusterwideNetworkPolicy "host-ingress": allows inbound traffic
+# from the local host (entity "host") to all pod endpoints on all ports.
+#
+# Entity "host" in Cilium means: any IP address assigned to the local
+# node itself — the node IP (172.20.0.x), the cilium_host interface IP
+# (10.213.x.x), and localhost (127.0.0.1). Traffic from these addresses
+# is same-node: it never leaves the host. Cilium NATs same-node
+# host->pod connections to the cilium_host IP, so kubelet probes, host
+# reverse proxy forwarding, and local health checks all appear as
+# "host" entity on the destination pod.
+#
+# This covers infrastructure traffic that must always reach pods on the
+# same node:
+#   - kubelet health/readiness probes (from the node IP)
+#   - host-level reverse proxy forwarding into pods (NAT via cilium_host)
+#   - node-local DNS cache upstream queries to coredns (port 53)
+#   - cilium agent health checks (port 4240)
+#   - apiserver to admission webhook endpoints on the same node (9443)
+#
+# Pod-to-pod traffic is intentionally NOT allowed here; it is governed by
+# per-application policies. ICMP health pings are not policy-evaluated by
+# Cilium and need no rule. Cross-node host traffic is governed by the
+# separate "remote-node-ingress" policy.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: host-ingress
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEntities:
+        - host
