@@ -3,11 +3,6 @@ kind: CiliumNetworkPolicy
 metadata:
   name: traefik-ingress-isolation
   namespace: traefik
-{% if k8s_ingress_policy_audit_mode | default(false) | bool %}
-  annotations:
-    # Audit Mode: When enabled, Cilium logs policy violations without dropping packets.
-    policy.cilium.io/audit-mode: "true"
-{% endif %}
 spec:
   endpointSelector:
     matchLabels:

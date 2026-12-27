@@ -78,9 +78,14 @@ containerd_storage_dir: "/app/containerd"
 
 etcd_data_dir: "/app/k8s-etcd"
 
+# Drain tuning. Each timeout must exceed its matching grace period, otherwise
+# the drain aborts while pods are still terminating.
+drain_grace_period: 120
+drain_timeout: 240s
+drain_retries: 2
 drain_fallback_enabled: true
-drain_retries: 0
-drain_fallback_timeout: "1m"
+drain_fallback_grace_period: 120
+drain_fallback_timeout: 240s
 
 # [OIDC Authentication for API Server]
 kube_oidc_auth: "{{ k8s_oidc_enabled | default(false) }}"

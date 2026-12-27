@@ -1,0 +1,7 @@
+---
+- name: Remove discovery default-deny CiliumClusterwideNetworkPolicy
+  when: not (k8s_firewall_discovery_deny_all | default(false) | bool)
+  kubernetes.core.k8s:
+    state: absent
+    definition: "{{ lookup('ansible.builtin.template', 'discovery-deny-all.yaml.j2') | from_yaml }}"
+  run_once: true

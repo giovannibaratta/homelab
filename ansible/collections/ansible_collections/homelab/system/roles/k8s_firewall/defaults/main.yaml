@@ -1,0 +1,9 @@
+---
+# Apply (true) or remove (false) the "discovery-deny-all"
+# CiliumClusterwideNetworkPolicy. The policy selects all pod endpoints
+# cluster-wide and denies all ingress and egress via explicit deny rules
+# (entity "all"). Explicit denies override allow rules, and with Cilium
+# policyAuditMode disabled the policy drops all pod traffic — enable it only
+# together with policyAuditMode and remove it before
+# applying allow policies.
+k8s_firewall_discovery_deny_all: false

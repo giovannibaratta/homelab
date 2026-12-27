@@ -1,0 +1,17 @@
+# CiliumClusterwideNetworkPolicy "discovery-deny-all": selects all pod
+# endpoints cluster-wide and explicitly denies all ingress and egress
+# (entity "all"). Explicit deny rules override allow rules; with
+# policyAuditMode disabled this drops all pod traffic.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: discovery-deny-all
+spec:
+  # All pod endpoints cluster-wide (host firewall would need nodeSelector).
+  endpointSelector: {}
+  ingressDeny:
+    - fromEntities:
+        - all
+  egressDeny:
+    - toEntities:
+        - all

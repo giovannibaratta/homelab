@@ -1,0 +1,10 @@
+---
+- name: Determine if any k8s_firewall component is enabled
+  ansible.builtin.set_fact:
+    __k8s_firewall_any_enabled: "{{ k8s_firewall_discovery_deny_all | default(false) | bool }}"
+
+- name: Deploy k8s_firewall components
+  ansible.builtin.import_tasks: deploy_k8s_firewall.yaml
+
+- name: Undeploy k8s_firewall components
+  ansible.builtin.import_tasks: undeploy_k8s_firewall.yaml

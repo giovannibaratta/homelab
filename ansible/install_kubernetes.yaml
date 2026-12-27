@@ -250,6 +250,16 @@
               - CREATE EXTENSION IF NOT EXISTS unaccent
               - CREATE EXTENSION IF NOT EXISTS vector
 
+- name: Deploy Kubernetes firewall policies
+  hosts: kube_control_plane
+  become: true
+
+  tasks:
+    - name: Manage Cilium firewall policy baselines
+      ansible.builtin.import_role:
+        name: homelab.system.k8s_firewall
+      tags: k8s-firewall
+
 - name: Deploy Kubernetes monitoring exporters
   hosts: kube_control_plane
   become: true

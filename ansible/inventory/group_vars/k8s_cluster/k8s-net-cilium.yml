@@ -27,6 +27,48 @@ cilium_extra_values:
     rollingUpdate:
       maxSurge: 0
       maxUnavailable: 1
+  # Per-node flow export lands on persistent host disk: /var/run is tmpfs on
+  # these nodes, so the default export path would not survive a reboot. /app is
+  # the persistent LV; DirectoryOrCreate lets kubelet create the directory.
+  extraHostPathMounts:
+    - name: hubble-export
+      hostPath: /app/hubble-export
+      mountPath: /app/hubble-export
+      readOnly: false
+      pathType: DirectoryOrCreate
+  hubble:
+    # hubble.enabled exposes per-flow verdicts (Hubble)
+    enabled: true
+    # Relay aggregates all agents into one stream; the UI visualizes it.
+    # The UI has no built-in auth.
+    relay:
+      enabled: true
+    ui:
+      enabled: true
+    # Flow/drop metrics for Prometheus
+    metrics:
+      enabled:
+        - drop
+        - flow
+      serviceMonitor:
+        enabled: true
+    # Dynamic export writes AUDIT-verdict flows to a file on each node's
+    # persistent disk. The agent rotates each flowlog file itself; the
+    # per-flowlog fields below cap it at 100 MB per file with 50 rotated
+    # files kept (~5 GB of history per node).
+    export:
+      dynamic:
+        enabled: true
+        config:
+          content:
+            - name: audit
+              filePath: /app/hubble-export/audit.log
+              fileMaxSizeMb: 100
+              fileMaxBackups: 50
+              includeFilters:
+                - verdict:
+                    - AUDIT
+  policyAuditMode: true
 
 cilium_agent_extra_args:
   - "--routing-mode=native"
