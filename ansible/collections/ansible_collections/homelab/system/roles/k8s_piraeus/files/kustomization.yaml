@@ -3,3 +3,13 @@ kind: Kustomization
 namespace: piraeus-datastore
 resources:
   - https://github.com/piraeusdatastore/piraeus-operator/releases/download/v2.10.7/manifest.yaml
+patches:
+  # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+  # The operator watches LinstorCluster CRs via the API server.
+  - target:
+      kind: Deployment
+      name: piraeus-operator-controller-manager
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/homelab.io~1k8s-api-access
+        value: "true"

@@ -1,0 +1,25 @@
+---
+- name: Label kubespray workloads for apiserver egress
+  when: k8s_kubespray_labels_enabled | bool
+  run_once: true
+  block:
+    - name: Patch pod template labels on kubespray-managed workloads
+      kubernetes.core.k8s:
+        state: patched
+        kind: "{{ item.kind }}"
+        name: "{{ item.name }}"
+        namespace: kube-system
+        definition:
+          spec:
+            template:
+              metadata:
+                labels:
+                  homelab.io/k8s-api-access: "true"
+      loop:
+        - { kind: Deployment, name: coredns }
+        - { kind: Deployment, name: dns-autoscaler }
+        - { kind: Deployment, name: kubelet-csr-approver }
+      register: __k8s_kubespray_labels_result
+      failed_when: >
+        __k8s_kubespray_labels_result is failed and
+        'not found' not in (__k8s_kubespray_labels_result.msg | default(''))

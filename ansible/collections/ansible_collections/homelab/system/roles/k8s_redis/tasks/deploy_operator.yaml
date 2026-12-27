@@ -58,6 +58,11 @@
       webhook: false
       certmanager:
         enabled: false
+      redisOperator:
+        # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+        # The operator watches Redis CRs via the API server.
+        podLabels:
+          homelab.io/k8s-api-access: "true"
       # Pod security context for the operator
       podSecurityContext:
         runAsNonRoot: true

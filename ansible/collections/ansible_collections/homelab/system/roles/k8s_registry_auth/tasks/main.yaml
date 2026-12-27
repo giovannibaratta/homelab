@@ -29,6 +29,11 @@
         release_namespace: kube-system
         state: present
         wait: true
+        values:
+          # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+          # Reflector watches secrets/configmaps across namespaces via the API server.
+          podLabels:
+            homelab.io/k8s-api-access: "true"
 
     - name: Initialize the registry credential map
       ansible.builtin.set_fact:

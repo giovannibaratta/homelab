@@ -30,6 +30,20 @@ kubeProxy:
 prometheusOperator:
   serviceMonitor:
     selfMonitor: false
+  # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+  # The operator watches Prometheus/Alertmanager CRs via the API server.
+  podLabels:
+    homelab.io/k8s-api-access: "true"
+  # Chart-managed CiliumNetworkPolicies for the operator and the
+  # transient admission webhook jobs (createSecret, patchWebhook).
+  # The job CNPs select job pods by their app label and allow
+  # kube-apiserver egress — required during helm install/upgrade when
+  # enforcement is active. The operator CNP adds a metrics ingress
+  # rule (any source, GET /metrics :8080) and a redundant apiserver
+  # egress rule; both are additive with the cluster-wide policies.
+  networkPolicy:
+    enabled: true
+    flavor: cilium
 prometheus:
   serviceAccount:
     createTokenSecret: false
@@ -44,6 +58,11 @@ prometheus:
   prometheusSpec:
     replicas: 1
     shards: 1
+    # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+    # Prometheus discovers scrape targets via the API server.
+    podMetadata:
+      labels:
+        homelab.io/k8s-api-access: "true"
     image:
       registry: {{ prometheus_image.split('/', 1)[0] }}
       repository: {{ prometheus_image.split('/', 1)[1].rsplit(':', 1)[0] }}

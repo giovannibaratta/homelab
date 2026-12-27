@@ -34,3 +34,27 @@
     - (__k8s_db_operator_deployment.resources[0].status.replicas | default(0) | int) == (__k8s_db_operator_deployment.resources[0].spec.replicas | default(1) | int)
   retries: 60
   delay: 5
+
+# The operator release manifest is downloaded from upstream and has no
+# customization hooks. Apply a label-only manifest via server-side apply
+# with a separate field manager. SSA tracks ownership per-field: the
+# label field is owned by ansible-cloudnativepg-labels, so re-applying
+# the main manifest (owned by ansible-cloudnativepg) never reverts it.
+# Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+- name: CloudNativePG | Label operator pod template for apiserver egress
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cnpg-controller-manager
+        namespace: cnpg-system
+      spec:
+        template:
+          metadata:
+            labels:
+              homelab.io/k8s-api-access: "true"
+    server_side_apply:
+      field_manager: ansible-cloudnativepg-labels
+  run_once: true

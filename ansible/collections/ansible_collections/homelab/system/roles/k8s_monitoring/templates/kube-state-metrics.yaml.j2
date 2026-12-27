@@ -65,6 +65,9 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: homelab-kube-state-metrics
+        # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+        # Watches pods, nodes, CRs via the API server.
+        homelab.io/k8s-api-access: "true"
       annotations:
         # Restart when collector definitions change.
         monitoring.homelab/collector-revision: "{{ collectors | hash('sha256') }}"

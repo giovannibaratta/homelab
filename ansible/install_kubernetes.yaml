@@ -98,6 +98,16 @@
   tags: k8s
 
 # Run after Kubespray and, critically, after mounting /var/lib/kubelet.
+- name: Label kubespray workloads for apiserver egress
+  hosts: kube_control_plane
+  become: true
+  tasks:
+    - ansible.builtin.import_role:
+        name: homelab.system.k8s_kubespray_labels
+  tags:
+    - k8s-kubespray-labels
+    - k8s-firewall
+
 - name: Configure Coder workspace node security
   hosts: k8s_cluster
   become: true

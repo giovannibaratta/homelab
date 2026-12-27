@@ -80,6 +80,10 @@ service:
 
 deployment:
   replicas: 3
+  # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+  # Traefik watches IngressRoute/CRD objects via the API server.
+  podLabels:
+    homelab.io/k8s-api-access: "true"
 
 providers:
   kubernetesCRD:

@@ -1,0 +1,33 @@
+# CiliumClusterwideNetworkPolicy "apiserver-egress": allows pods carrying
+# the label homelab.io/k8s-api-access="true" to reach the Kubernetes API
+# server (entity "kube-apiserver", port 6443 TCP).
+#
+# The label is opt-in: a pod template only gets it when the workload
+# actually holds a persistent apiserver connection (watch, leader
+# election, token review). Application pods that never talk to the API
+# server do not get the label and are denied egress to 6443 once
+# enforcement is enabled.
+#
+# Entity "kube-apiserver" in Cilium covers the kube-apiserver endpoints
+# (the node IPs on port 6443, learned from the kubernetes Endpoints
+# object). It is distinct from entity "host" — traffic to the apiserver
+# is classified as kube-apiserver, not host.
+#
+# Label injection is the owning role's responsibility. This policy
+# selects only on the label and has no knowledge of which workloads
+# carry it.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: apiserver-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/k8s-api-access: "true"
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP

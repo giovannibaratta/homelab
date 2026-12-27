@@ -23,3 +23,9 @@
     state: present
     definition: "{{ lookup('ansible.builtin.template', 'remote-node-ingress.yaml.j2') | from_yaml }}"
   run_once: true
+
+- name: Apply apiserver egress CiliumClusterwideNetworkPolicy
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'apiserver-egress.yaml.j2') | from_yaml }}"
+  run_once: true

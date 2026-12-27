@@ -8,6 +8,12 @@ spec:
   stopDelay: {{ __k8s_db_stop_delay }}
   smartShutdownTimeout: {{ __k8s_db_smart_shutdown_timeout }}
 
+  # Propagated to all instance pods. Selected by the apiserver-egress
+  # CiliumClusterwideNetworkPolicy for egress to the API server.
+  inheritedMetadata:
+    labels:
+      homelab.io/k8s-api-access: "true"
+
   bootstrap:
     initdb:
       database: {{ __k8s_db_database_name | to_json }}

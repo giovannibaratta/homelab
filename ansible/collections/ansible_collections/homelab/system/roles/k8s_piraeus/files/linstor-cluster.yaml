@@ -3,4 +3,31 @@ kind: LinstorCluster
 metadata:
   name: linstor
   namespace: piraeus-datastore
-spec: {}
+spec:
+  # Each component maintains a persistent apiserver watch. The label is
+  # selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
+  controller:
+    podTemplate:
+      metadata:
+        labels:
+          homelab.io/k8s-api-access: "true"
+  csiController:
+    podTemplate:
+      metadata:
+        labels:
+          homelab.io/k8s-api-access: "true"
+  highAvailabilityController:
+    podTemplate:
+      metadata:
+        labels:
+          homelab.io/k8s-api-access: "true"
+  affinityController:
+    podTemplate:
+      metadata:
+        labels:
+          homelab.io/k8s-api-access: "true"
+  nfsServer:
+    podTemplate:
+      metadata:
+        labels:
+          homelab.io/k8s-api-access: "true"

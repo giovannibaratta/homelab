@@ -1,0 +1,16 @@
+---
+# Kubespray manages coredns, dns-autoscaler and kubelet-csr-approver with
+# hardcoded pod template labels — no customization variable exists. These
+# workloads hold persistent apiserver connections and need the
+# homelab.io/k8s-api-access label for the apiserver-egress network policy.
+#
+# This role patches the label into their pod templates after kubespray
+# runs. Kubespray uses client-side kubectl apply (three-way merge via
+# last-applied-configuration); manually patched labels are not tracked
+# there and survive subsequent kubespray re-runs. Verified 2026-12-27:
+# no addon-manager runs in kube-system to revert drift.
+#
+# If kubespray ever switches to server-side apply or replaces (rather
+# than applies) these manifests, the labels may be reverted and this
+# role must re-patch them. The task is idempotent and safe to re-run.
+k8s_kubespray_labels_enabled: true

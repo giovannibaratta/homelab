@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: Giovanni Baratta
+  description: Patches homelab.io/k8s-api-access labels onto kubespray-managed workloads (coredns, dns-autoscaler, kubelet-csr-approver) whose pod templates have hardcoded labels with no customization variable.
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Kubernetes
+      versions:
+        - all
+dependencies: []
