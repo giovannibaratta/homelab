@@ -154,6 +154,18 @@
     __k8s_db_backup_s3_bucket: "{{ item.backup_s3_bucket | default(k8s_db_backup_s3_bucket | default('')) }}"
     __k8s_db_retention_policy: "{{ item.retention_policy | default(k8s_db_backup_default_retention_policy) }}"
 
+- name: CloudNativePG | Apply ingress network policy for each cluster
+  when: k8s_db_network_policy_enabled | bool
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'db-ingress-policy.yaml.j2') | from_yaml }}"
+  loop: "{{ k8s_db_clusters }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    __k8s_db_cluster_name: "{{ item.name }}"
+
 - name: CloudNativePG | Render and apply ScheduledBackup for each cluster
   when: (item.backup_enabled | default(k8s_db_backup_enabled | default(false))) | bool
   run_once: true

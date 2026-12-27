@@ -1,0 +1,55 @@
+# CiliumClusterwideNetworkPolicy "db-ingress-<cluster>": governs inbound
+# flows to CNPG instance pods of one cluster.
+#
+# Instance pods expose three ports:
+#   5432 (postgresql)  — client connections and inter-instance replication
+#   9187 (metrics)     — Prometheus scraping; NOT covered by this policy.
+#   8000  (status)     — instance manager HTTP; kubelet probes from the
+#                        host entity, already allowed by host-ingress
+#
+# Ingress rules are intentionally distinct per flow concept:
+#
+#   db-client   — application pods tagged homelab.io/db-client=<cluster>
+#                 by their owning role. This is the only label app roles
+#                 need to add; the value is the cluster name they connect
+#                 to (same string used in their DB URL).
+#
+#   replication — instance pods of the same cluster streaming WAL to each
+#                 other. Source and destination are the same pods; the
+#                 existing cnpg.io/cluster label identifies them. Kept as
+#                 a separate rule from db-client because replication is a
+#                 different trust relationship than application data
+#                 access, even though both use port 5432.
+#
+# The CNPG operator does not connect to instance pods directly; all
+# coordination flows through the API server (Cluster CR status), which
+# is governed by the apiserver-egress policy.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: db-ingress-{{ __k8s_db_cluster_name }}
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ __k8s_db_cluster_name }}
+      cnpg.io/podRole: instance
+  ingress:
+    # Application data access — app roles tag their pods with
+    # homelab.io/db-client=<cluster name>.
+    - fromEndpoints:
+        - matchLabels:
+            homelab.io/db-client: {{ __k8s_db_cluster_name }}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    # Inter-instance replication — same cluster, same pods.
+    - fromEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: {{ __k8s_db_cluster_name }}
+            cnpg.io/podRole: instance
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP

@@ -25,3 +25,7 @@ k8s_db_backup_compression: "gzip"
 # k8s_db_clusters entries.
 k8s_db_stop_delay: 300
 k8s_db_smart_shutdown_timeout: 60
+
+# Apply per-cluster CiliumClusterwideNetworkPolicy governing inbound flows
+# to instance pods (app clients on 5432, inter-instance replication on 5432).
+k8s_db_network_policy_enabled: true
