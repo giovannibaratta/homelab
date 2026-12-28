@@ -17,6 +17,9 @@ spec:
   # binding DRBD to the direct host physical IPs (e.g. 172.20.0.x). This completely bypasses
   # CNI SNAT/masquerading, allowing replication links to successfully establish "Connected" states.
   podTemplate:
+    metadata:
+      labels:
+        homelab.io/metrics-scrapee: "true"
     spec:
       hostNetwork: true
   storagePools:

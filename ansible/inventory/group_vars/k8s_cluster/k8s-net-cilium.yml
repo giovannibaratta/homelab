@@ -27,6 +27,9 @@ cilium_extra_values:
     rollingUpdate:
       maxSurge: 0
       maxUnavailable: 1
+  # Label the agent pods as metrics scrape targets.
+  podLabels:
+    homelab.io/metrics-scrapee: "true"
   # Per-node flow export lands on persistent host disk: /var/run is tmpfs on
   # these nodes, so the default export path would not survive a reboot. /app is
   # the persistent LV; DirectoryOrCreate lets kubelet create the directory.

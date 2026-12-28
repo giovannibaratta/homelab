@@ -68,6 +68,7 @@ spec:
         # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
         # Watches pods, nodes, CRs via the API server.
         homelab.io/k8s-api-access: "true"
+        homelab.io/metrics-scrapee: "true"
       annotations:
         # Restart when collector definitions change.
         monitoring.homelab/collector-revision: "{{ collectors | hash('sha256') }}"
@@ -91,8 +92,9 @@ spec:
             - --resources=pods,nodes,namespaces,persistentvolumeclaims,persistentvolumes,deployments,daemonsets,statefulsets,replicasets,jobs,cronjobs
             - --metric-labels-allowlist=pods=[cnpg.io/cluster]
             - --custom-resource-state-config-file=/etc/kube-state-metrics/custom-resources.yaml
+            - --port=9090
           ports:
-            - {name: http-metrics, containerPort: 8080}
+            - {name: http-metrics, containerPort: 9090}
             - {name: telemetry, containerPort: 8081}
           readinessProbe:
             httpGet: {path: /readyz, port: telemetry}
@@ -124,5 +126,5 @@ spec:
   selector:
     app.kubernetes.io/name: homelab-kube-state-metrics
   ports:
-    - {name: http-metrics, port: 8080, targetPort: http-metrics}
+    - {name: http-metrics, port: 9090, targetPort: http-metrics}
 

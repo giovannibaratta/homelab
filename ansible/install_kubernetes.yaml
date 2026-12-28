@@ -268,6 +268,25 @@
     - name: Manage Cilium firewall policy baselines
       ansible.builtin.import_role:
         name: homelab.system.k8s_firewall
+      vars:
+        # 9090 is the cluster-wide standard metrics port.
+        # 9187 is the hardcoded metrics port of the database instance
+        # manager, which cannot be changed via its CRD.
+        # 8081 is the kube-state-metrics telemetry port, which must
+        # differ from the main metrics port on the same pod.
+        # 3370 is the storage controller API port, which also serves
+        # the metrics endpoint and cannot be changed independently.
+        # 9942 is the storage replication exporter port, generated
+        # per-node by the operator with no CRD field to override it.
+        # 9965 is the cilium agent hubble metrics port. Changing it
+        # requires a cilium helm upgrade with agent rolling restart.
+        k8s_firewall_metrics_ports:
+          - 9090
+          - 9187
+          - 8081
+          - 3370
+          - 9942
+          - 9965
       tags: k8s-firewall
 
 - name: Deploy Kubernetes monitoring exporters

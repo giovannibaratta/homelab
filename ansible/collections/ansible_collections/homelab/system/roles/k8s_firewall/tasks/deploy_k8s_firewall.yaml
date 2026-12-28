@@ -29,3 +29,20 @@
     state: present
     definition: "{{ lookup('ansible.builtin.template', 'apiserver-egress.yaml.j2') | from_yaml }}"
   run_once: true
+
+- name: Validate metrics ingress ports are provided
+  ansible.builtin.assert:
+    that:
+      - k8s_firewall_metrics_ports is defined
+      - k8s_firewall_metrics_ports is sequence
+      - k8s_firewall_metrics_ports | length > 0
+    quiet: true
+    fail_msg: >-
+      Pass a non-empty k8s_firewall_metrics_ports list (TCP ports allowed
+      for scraper-to-scrapee traffic). The playbook provides it.
+
+- name: Apply metrics ingress CiliumClusterwideNetworkPolicy
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'metrics-ingress.yaml.j2') | from_yaml }}"
+  run_once: true

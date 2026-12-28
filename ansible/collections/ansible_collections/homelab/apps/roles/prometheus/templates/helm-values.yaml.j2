@@ -60,9 +60,12 @@ prometheus:
     shards: 1
     # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
     # Prometheus discovers scrape targets via the API server.
+    # The metrics-scraper label allows egress to scrapee pods on
+    # the configured metrics ports.
     podMetadata:
       labels:
         homelab.io/k8s-api-access: "true"
+        homelab.io/metrics-scraper: "true"
     image:
       registry: {{ prometheus_image.split('/', 1)[0] }}
       repository: {{ prometheus_image.split('/', 1)[1].rsplit(':', 1)[0] }}

@@ -22,6 +22,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: homelab-linstor-policy-exporter
+        homelab.io/metrics-scrapee: "true"
       annotations:
         monitoring.homelab/config-revision: "{{ exporter_config | hash('sha256') }}"
         monitoring.homelab/linstor-api-url: {{ linstor_policy_exporter_api_url | to_json }}
@@ -38,9 +39,11 @@ spec:
       containers:
         - name: json-exporter
           image: quay.io/prometheuscommunity/json-exporter:v{{ linstor_policy_exporter_version }}
-          args: [--config.file=/etc/json-exporter/config.yaml]
+          args:
+            - --config.file=/etc/json-exporter/config.yaml
+            - --web.listen-address=:9090
           ports:
-            - {name: http-metrics, containerPort: 7979}
+            - {name: http-metrics, containerPort: 9090}
           readinessProbe:
             tcpSocket: {port: http-metrics}
           livenessProbe:
@@ -70,4 +73,4 @@ spec:
   selector:
     app.kubernetes.io/name: homelab-linstor-policy-exporter
   ports:
-    - {name: http-metrics, port: 7979, targetPort: http-metrics}
+    - {name: http-metrics, port: 9090, targetPort: http-metrics}

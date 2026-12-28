@@ -1,6 +1,26 @@
 ---
 # Named PodMonitor specs and rule files; common resource wrappers are templates.
 prometheus_config_pod_monitors:
+  - name: homelab-crowdsec
+    spec:
+      namespaceSelector:
+        any: true
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: crowdsec-lapi
+      podMetricsEndpoints:
+        - portNumber: 9090
+          interval: 15s
+          scrapeTimeout: 10s
+          filterRunning: false
+          relabelings:
+            - sourceLabels: [__meta_kubernetes_pod_phase]
+              regex: Pending|Running|Unknown
+              action: keep
+            - targetLabel: job
+              replacement: crowdsec
+            - action: labeldrop
+              regex: ^(container|endpoint|pod|namespace|node)$
   - name: homelab-kube-state-metrics
     spec:
       namespaceSelector:
@@ -9,7 +29,7 @@ prometheus_config_pod_monitors:
         matchLabels:
           app.kubernetes.io/name: homelab-kube-state-metrics
       podMetricsEndpoints:
-        - portNumber: 8080
+        - portNumber: 9090
           interval: 15s
           scrapeTimeout: 10s
           filterRunning: false
@@ -116,7 +136,7 @@ prometheus_config_pod_monitors:
         matchLabels:
           app.kubernetes.io/name: homelab-linstor-policy-exporter
       podMetricsEndpoints:
-        - portNumber: 7979
+        - portNumber: 9090
           interval: 15s
           scrapeTimeout: 10s
           filterRunning: false
