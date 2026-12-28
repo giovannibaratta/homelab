@@ -82,8 +82,10 @@ deployment:
   replicas: 3
   # Selected by the apiserver-egress CiliumClusterwideNetworkPolicy.
   # Traefik watches IngressRoute/CRD objects via the API server.
+  # The ingress-controller label allows egress to labeled backend pods.
   podLabels:
     homelab.io/k8s-api-access: "true"
+    homelab.io/ingress-controller: "true"
 
 providers:
   kubernetesCRD:

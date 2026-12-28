@@ -1,0 +1,38 @@
+# CiliumClusterwideNetworkPolicy "ingress-backend": allows pods carrying
+# the label homelab.io/ingress-controller="true" (the Kubernetes ingress
+# reverse proxy) to reach pods carrying the label
+# homelab.io/ingress-backend="true" on any TCP port.
+#
+# Both labels are opt-in: the owning role injects them into its own pod
+# templates. A pod without the ingress-backend label is not reachable by
+# the ingress controller once enforcement is enabled.
+#
+# Port-level restriction is intentionally absent in this first iteration.
+# The ingress-backend label is opt-in and the ingress controller is a
+# trusted infrastructure component; backends that expose sensitive
+# additional ports (metrics, management) are governed by their own
+# policies (metrics-ingress, db-ingress, redis-ingress) which are
+# additive with this one. A port list can be added here later without
+# changing the label scheme.
+#
+# This policy governs pod-to-pod traffic only. End-user authorization
+# (who may call which service through the proxy) is enforced by proxy
+# middlewares and application-level authentication, not by L3/L4
+# network policies.
+#
+# Label injection is the owning role's responsibility. This policy
+# selects only on labels and has no knowledge of which workloads
+# carry them.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: ingress-backend
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/ingress-backend: "true"
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            homelab.io/ingress-controller: "true"

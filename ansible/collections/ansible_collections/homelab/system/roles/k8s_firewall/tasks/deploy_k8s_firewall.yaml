@@ -46,3 +46,9 @@
     state: present
     definition: "{{ lookup('ansible.builtin.template', 'metrics-ingress.yaml.j2') | from_yaml }}"
   run_once: true
+
+- name: Apply ingress backend CiliumClusterwideNetworkPolicy
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'ingress-backend.yaml.j2') | from_yaml }}"
+  run_once: true
