@@ -73,6 +73,14 @@ groups:
     annotations:
       summary: "Auto-Ansible has failed in consecutive runs on {{ '{{' }} $labels.instance {{ '}}' }}"
       description: "Auto-Ansible has failed {{ '{{' }} $value {{ '}}' }} consecutive runs on instance {{ '{{' }} $labels.instance {{ '}}' }}."
+  - alert: AutoAnsibleNotRunning
+    expr: (time() - auto_ansible_last_run_timestamp_seconds) > 172800 or absent(auto_ansible_last_run_timestamp_seconds)
+    for: 1h
+    labels:
+      severity: warning
+    annotations:
+      summary: "Auto-Ansible has not run in over 48 hours on {{ '{{' }} $labels.instance {{ '}}' }}"
+      description: "The auto-ansible cron job on {{ '{{' }} $labels.instance {{ '}}' }} has not executed in over 48 hours. The cron may be disabled or the script is failing before metrics are written."
   - alert: UPSOnBattery
     expr: nut_ups_status > 1
     for: 10s
