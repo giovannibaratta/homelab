@@ -1,0 +1,31 @@
+# CiliumClusterwideNetworkPolicy "piraeus-components-egress": allows Piraeus
+# component pods to reach the LINSTOR controller API on port 3370.
+#
+# Cilium requires both sides of a pod-to-pod connection to allow it:
+# the destination's ingress (governed by the piraeus-controller policy)
+# and the source's egress (this policy).
+#
+# The endpointSelector targets all pods in the storage stack. Pods that
+# never connect to the controller simply never use this egress rule.
+# The controller itself is also selected; its egress to its own API port
+# is a no-op.
+#
+# Satellite and CSI node pods run on the host network and are not
+# selected by Cilium pod policies. Their traffic is not governed here.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: piraeus-components-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: linstor
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/component: linstor-controller
+      toPorts:
+        - ports:
+            - port: "3370"
+              protocol: TCP

@@ -1,0 +1,6 @@
+---
+# Apply (true) or skip (false) the piraeus-controller and
+# piraeus-components-egress CiliumClusterwideNetworkPolicies. These govern
+# pod-to-pod flows within the storage stack: component-to-controller API
+# access on port 3370 and controller-to-satellite management on port 3366.
+k8s_piraeus_network_policy_enabled: true

@@ -1,0 +1,61 @@
+# CiliumClusterwideNetworkPolicy "piraeus-controller": governs network flows
+# to and from the LINSTOR controller pod.
+#
+# The controller is the central coordination point of the storage stack.
+# It exposes the LINSTOR REST API on port 3370 and initiates management
+# connections to satellite pods on port 3366.
+#
+# Ingress rules (components querying the controller API on 3370):
+#
+#   affinity-controller — places replicas according to affinity rules.
+#   csi-controller      — provisions and attaches volumes via the API.
+#   piraeus-operator    — reconciles LinstorCluster CRs against the API.
+#   policy-exporter     — probes the API on behalf of metrics scraping.
+#
+#   Prometheus scraping of the controller's /metrics endpoint on 3370 is
+#   governed by the metrics-ingress policy (the controller carries the
+#   metrics-scrapee label), not by this policy.
+#
+# Egress rules:
+#
+#   controller-to-satellites — the controller initiates management
+#   connections to satellite pods on port 3366. Satellites run on the
+#   host network (node IPs), so the destination entities are "host"
+#   (local node) and "remote-node" (peer nodes), not pod endpoints.
+#   Return traffic on these connections is stateful and needs no
+#   separate ingress rule on the satellite side.
+#
+# DRBD replication traffic between satellites (ports 7000-7018) runs
+# entirely on the host network between node IPs. It is not pod traffic
+# and is not subject to Cilium pod policies.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: piraeus-controller
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: linstor-controller
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/component: linstor-affinity-controller
+        - matchLabels:
+            app.kubernetes.io/component: linstor-csi-controller
+        - matchLabels:
+            app.kubernetes.io/component: piraeus-operator
+        - matchLabels:
+            app.kubernetes.io/name: homelab-linstor-policy-exporter
+      toPorts:
+        - ports:
+            - port: "3370"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "3366"
+              protocol: TCP

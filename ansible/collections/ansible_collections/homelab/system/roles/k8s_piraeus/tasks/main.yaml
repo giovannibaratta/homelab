@@ -46,3 +46,17 @@
     state: present
     definition: "{{ lookup('file', 'storage-classes.yaml') | from_yaml_all }}"
   run_once: true
+
+- name: Piraeus K8s | Apply controller network policy
+  when: k8s_piraeus_network_policy_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'piraeus-controller-policy.yaml.j2') | from_yaml }}"
+  run_once: true
+
+- name: Piraeus K8s | Apply components egress network policy
+  when: k8s_piraeus_network_policy_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'piraeus-components-egress-policy.yaml.j2') | from_yaml }}"
+  run_once: true
