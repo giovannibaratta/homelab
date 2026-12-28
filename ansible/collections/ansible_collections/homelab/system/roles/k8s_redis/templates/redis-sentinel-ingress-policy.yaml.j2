@@ -1,0 +1,50 @@
+# CiliumClusterwideNetworkPolicy "redis-sentinel-ingress-<cluster>": governs
+# inbound flows to Redis Sentinel pods of one cluster.
+#
+# Sentinel pods carry the label app=<cluster>-sentinel-sentinel (set by the
+# operator). They expose port 26379 for sentinel client commands and
+# inter-sentinel gossip.
+#
+# Ingress rules are intentionally distinct per flow concept:
+#
+#   sentinel-gossip — sentinel pods of the same cluster exchanging hello
+#                     messages and master status. Source and destination
+#                     share the app label.
+#
+#   operator        — the Redis operator managing the cluster. The operator
+#                     pod carries name=redis-operator.
+#
+# Application pods that use Sentinel for master discovery would need a
+# redis-client rule on port 26379. No current application uses Sentinel
+# discovery (they connect to the master service directly on 6379), so this
+# rule is intentionally absent. Add it here if an application adopts
+# Sentinel-based discovery.
+#
+# Data pods are governed by a separate policy (redis-ingress) because they
+# expose a different port (6379) and different flows.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: redis-sentinel-ingress-{{ __k8s_redis_cluster_name }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app: {{ __k8s_redis_cluster_name }}-sentinel-sentinel
+  ingress:
+    # Inter-sentinel gossip — hello messages and master status exchange.
+    - fromEndpoints:
+        - matchLabels:
+            app: {{ __k8s_redis_cluster_name }}-sentinel-sentinel
+      toPorts:
+        - ports:
+            - port: "26379"
+              protocol: TCP
+    # Operator management — failover coordination, configuration.
+    - fromEndpoints:
+        - matchLabels:
+            name: redis-operator
+      toPorts:
+        - ports:
+            - port: "26379"
+              protocol: TCP

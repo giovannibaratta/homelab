@@ -215,6 +215,30 @@
     __k8s_redis_cluster_size: "{{ item.cluster_size | default(3) }}"
     __k8s_redis_hostname_enabled: "{{ item.hostname_announcement | default(false) | bool }}"
 
+- name: CloudNativeRedis | Apply ingress network policy for each cluster data pods
+  when: k8s_redis_network_policy_enabled | bool
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'redis-ingress-policy.yaml.j2') | from_yaml }}"
+  loop: "{{ k8s_redis_clusters }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    __k8s_redis_cluster_name: "{{ item.name }}"
+
+- name: CloudNativeRedis | Apply ingress network policy for each cluster sentinel pods
+  when: (k8s_redis_network_policy_enabled | bool) and (item.mode == 'replication')
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'redis-sentinel-ingress-policy.yaml.j2') | from_yaml }}"
+  loop: "{{ k8s_redis_clusters }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    __k8s_redis_cluster_name: "{{ item.name }}"
+
 # Fail the play if a cluster does not converge to a healthy state, instead of
 # leaving a broken cluster behind for clients to discover.
 - name: CloudNativeRedis | Wait for each cluster to become healthy

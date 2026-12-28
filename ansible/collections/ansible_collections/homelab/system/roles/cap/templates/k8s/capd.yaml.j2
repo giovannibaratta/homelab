@@ -37,6 +37,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: capd
+        homelab.io/redis-client: capd-redis
     spec:
       securityContext:
         # capd 4.1.5 documents and uses the bun UID/GID 1000.

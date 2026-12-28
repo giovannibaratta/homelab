@@ -1,0 +1,71 @@
+# CiliumClusterwideNetworkPolicy "redis-ingress-<cluster>": governs inbound
+# flows to Redis data pods of one cluster.
+#
+# Data pods carry the label app=<cluster> (set by the operator). They expose
+# port 6379 (redis) for all of: client connections, inter-pod replication,
+# and sentinel monitoring.
+#
+# Ingress rules are intentionally distinct per flow concept:
+#
+#   redis-client        — application pods tagged
+#                         homelab.io/redis-client=<cluster> by their owning
+#                         role. The value is the cluster name they connect
+#                         to (same string used in their Redis URL).
+#
+#   replication         — data pods of the same cluster streaming from the
+#                         master. Source and destination share the app label.
+#
+#   sentinel-monitoring — sentinel pods of the same cluster running PING,
+#                         INFO and Pub/Sub health checks against data pods.
+#                         Sentinels carry app=<cluster>-sentinel-sentinel.
+#
+#   operator            — the Redis operator managing the cluster (failover,
+#                         configuration). The operator pod carries
+#                         name=redis-operator.
+#
+# Sentinel pods are governed by a separate policy (redis-sentinel-ingress)
+# because they expose a different port (26379) and different flows.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: redis-ingress-{{ __k8s_redis_cluster_name }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app: {{ __k8s_redis_cluster_name }}
+  ingress:
+    # Application data access — app roles tag their pods with
+    # homelab.io/redis-client=<cluster name>.
+    - fromEndpoints:
+        - matchLabels:
+            homelab.io/redis-client: {{ __k8s_redis_cluster_name }}
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    # Inter-pod replication — slaves stream from the master. Same cluster,
+    # same app label.
+    - fromEndpoints:
+        - matchLabels:
+            app: {{ __k8s_redis_cluster_name }}
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    # Sentinel monitoring — sentinels health-check data pods.
+    - fromEndpoints:
+        - matchLabels:
+            app: {{ __k8s_redis_cluster_name }}-sentinel-sentinel
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    # Operator management — failover, configuration, scaling.
+    - fromEndpoints:
+        - matchLabels:
+            name: redis-operator
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP

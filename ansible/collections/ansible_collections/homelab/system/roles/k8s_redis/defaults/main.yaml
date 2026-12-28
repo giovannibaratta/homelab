@@ -25,6 +25,12 @@ k8s_redis_maxmemory_policy: "allkeys-lru"
 # (pods Ready, exactly one master endpoint, sentinel quorum) before failing.
 k8s_redis_health_timeout: 300
 
+# Apply (true) or skip (false) the per-cluster redis-ingress and
+# redis-sentinel-ingress CiliumClusterwideNetworkPolicies. These govern
+# pod-to-pod flows: app clients, replication, sentinel monitoring and
+# gossip, and operator management.
+k8s_redis_network_policy_enabled: true
+
 # Dedicated identity for the Redis pods. The group is created on every
 # kube_node with exactly this GID: pods can land on any node and the kubelet
 # applies the numeric fsGroup to that node's local directory, so the GID must
