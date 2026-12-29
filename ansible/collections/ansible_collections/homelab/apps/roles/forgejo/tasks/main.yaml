@@ -61,11 +61,11 @@
     values: "{{ lookup('template', 'values.yaml.j2') | from_yaml }}"
   run_once: true
 
-# The forgejo chart does not expose a podLabels value. Apply the label via
+# The forgejo chart does not expose a podLabels value. Apply the labels via
 # server-side apply with a separate field manager — SSA tracks ownership
-# per-field, so helm upgrades (which own the other fields) never revert it.
-# The label marks this pod as a database client for network policy selection.
-- name: Forgejo | Label pod template for DB client access
+# per-field, so helm upgrades (which own the other fields) never revert them.
+# The labels mark this pod as a database client and an ingress backend.
+- name: Forgejo | Label pod template for DB client and ingress backend
   kubernetes.core.k8s:
     state: present
     definition:
@@ -79,6 +79,7 @@
           metadata:
             labels:
               homelab.io/db-client: forgejo-db
+              homelab.io/ingress-backend: "true"
     server_side_apply:
       field_manager: ansible-forgejo-labels
   run_once: true

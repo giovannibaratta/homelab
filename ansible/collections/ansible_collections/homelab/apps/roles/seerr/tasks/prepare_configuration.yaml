@@ -27,6 +27,7 @@
         kubeconfig: "{{ seerr_kubeconfig }}"
         namespace: "{{ seerr_namespace }}"
         pod: seerr-0
+        container: seerr-chart
         command: cat /app/config/settings.json
       register: __seerr_settings
       no_log: true

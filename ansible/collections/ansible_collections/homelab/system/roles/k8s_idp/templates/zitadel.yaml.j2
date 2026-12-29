@@ -71,6 +71,7 @@ spec:
       labels:
         app: zitadel
         homelab.io/db-client: zitadeldb
+        homelab.io/ingress-backend: "true"
     spec:
       priorityClassName: "{{ k8s_idp_priority_class_name }}"
       securityContext:

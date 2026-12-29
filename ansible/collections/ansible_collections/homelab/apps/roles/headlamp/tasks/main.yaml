@@ -24,6 +24,28 @@
     values: "{{ lookup('template', 'values.yaml.j2') | from_yaml }}"
   run_once: true
 
+# The headlamp chart does not expose a podLabels value. Apply the label via
+# server-side apply with a separate field manager — SSA tracks ownership
+# per-field, so helm upgrades (which own the other fields) never revert it.
+# The label marks this pod as an ingress backend for network policy selection.
+- name: Headlamp | Label pod template for ingress backend
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: headlamp
+        namespace: "{{ headlamp_namespace }}"
+      spec:
+        template:
+          metadata:
+            labels:
+              homelab.io/ingress-backend: "true"
+    server_side_apply:
+      field_manager: ansible-headlamp-labels
+  run_once: true
+
 - name: Headlamp | Create ServiceAccount token secret for easy login
   kubernetes.core.k8s:
     state: present

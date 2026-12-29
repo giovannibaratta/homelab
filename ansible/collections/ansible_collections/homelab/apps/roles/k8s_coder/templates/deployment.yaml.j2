@@ -18,6 +18,7 @@ spec:
       labels:
         app.kubernetes.io/name: coder
         homelab.io/db-client: coder-db
+        homelab.io/ingress-backend: "true"
     spec:
       serviceAccountName: coder
       securityContext:

@@ -57,11 +57,11 @@
         state: present
         values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
 
-    # The trek chart does not expose a podLabels value. Apply the label via
+    # The trek chart does not expose a podLabels value. Apply the labels via
     # server-side apply with a separate field manager — SSA tracks ownership
-    # per-field, so helm upgrades (which own the other fields) never revert it.
-    # The label marks this pod as a database client for network policy selection.
-    - name: Label TREK pod template for DB client access
+    # per-field, so helm upgrades (which own the other fields) never revert them.
+    # The labels mark this pod as a database client and an ingress backend.
+    - name: Label TREK pod template for DB client and ingress backend
       kubernetes.core.k8s:
         kubeconfig: "{{ k8s_trek_kubeconfig }}"
         state: present
@@ -76,5 +76,6 @@
               metadata:
                 labels:
                   homelab.io/db-client: trek-db
+                  homelab.io/ingress-backend: "true"
         server_side_apply:
           field_manager: ansible-trek-labels

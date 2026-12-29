@@ -66,6 +66,7 @@ prometheus:
       labels:
         homelab.io/k8s-api-access: "true"
         homelab.io/metrics-scraper: "true"
+        homelab.io/ingress-backend: "true"
     image:
       registry: {{ prometheus_image.split('/', 1)[0] }}
       repository: {{ prometheus_image.split('/', 1)[1].rsplit(':', 1)[0] }}
@@ -138,6 +139,9 @@ alertmanager:
     configSecret: alertmanager-config
     externalUrl: https://alertmanager.{{ internal_domain }}/
     automountServiceAccountToken: false
+    podMetadata:
+      labels:
+        homelab.io/ingress-backend: "true"
     securityContext:
       runAsNonRoot: true
       runAsUser: 65534

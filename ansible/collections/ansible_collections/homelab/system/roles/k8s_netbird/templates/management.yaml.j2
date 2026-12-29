@@ -27,6 +27,7 @@ spec:
     metadata:
       labels:
         app: netbird-mgmt
+        homelab.io/ingress-backend: "true"
     spec:
       priorityClassName: "{{ k8s_netbird_priority_class_name }}"
       containers:

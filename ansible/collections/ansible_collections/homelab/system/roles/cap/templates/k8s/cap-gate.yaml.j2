@@ -16,6 +16,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: cap-gate
+        homelab.io/ingress-backend: "true"
     spec:
       securityContext:
         # oven/bun:1-alpine creates bun as UID/GID 1000. Numeric IDs are

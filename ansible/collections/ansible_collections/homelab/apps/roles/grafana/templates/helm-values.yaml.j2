@@ -16,6 +16,8 @@ admin:
   passwordKey: admin-password
 podAnnotations:
   checksum/provisioning: {{ __grafana_config_checksum | to_json }}
+podLabels:
+  homelab.io/ingress-backend: "true"
 rbac:
   create: false
 serviceAccount:

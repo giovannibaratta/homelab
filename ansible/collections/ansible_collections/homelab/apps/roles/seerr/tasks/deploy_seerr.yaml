@@ -41,3 +41,26 @@
         wait: true
         wait_timeout: 10m
         values: "{{ lookup('ansible.builtin.template', 'helm-values.yaml.j2') | from_yaml }}"
+
+    # The seerr chart deploys a StatefulSet and does not expose a podLabels
+    # value. Apply the label via server-side apply with a separate field
+    # manager — SSA tracks ownership per-field, so helm upgrades (which own
+    # the other fields) never revert it. The label marks this pod as an
+    # ingress backend for network policy selection.
+    - name: Label Seerr pod template for ingress backend
+      kubernetes.core.k8s:
+        kubeconfig: "{{ seerr_kubeconfig }}"
+        state: present
+        definition:
+          apiVersion: apps/v1
+          kind: StatefulSet
+          metadata:
+            name: seerr
+            namespace: "{{ seerr_namespace }}"
+          spec:
+            template:
+              metadata:
+                labels:
+                  homelab.io/ingress-backend: "true"
+        server_side_apply:
+          field_manager: ansible-seerr-labels
