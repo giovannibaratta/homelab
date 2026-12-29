@@ -166,6 +166,15 @@
   vars:
     __k8s_db_cluster_name: "{{ item.name }}"
 
+- name: CloudNativePG | Apply backup egress network policy
+  when:
+    - k8s_db_network_policy_enabled | bool
+    - __k8s_db_any_backup_enabled | bool
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'backup-egress-policy.yaml.j2') | from_yaml }}"
+
 - name: CloudNativePG | Render and apply ScheduledBackup for each cluster
   when: (item.backup_enabled | default(k8s_db_backup_enabled | default(false))) | bool
   run_once: true

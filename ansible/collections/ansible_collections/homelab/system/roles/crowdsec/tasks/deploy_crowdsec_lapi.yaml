@@ -34,6 +34,14 @@
         - lapi-service.yaml.j2
         - ingressroute.yaml.j2
 
+    - name: Apply CAPI egress network policy
+      when:
+        - crowdsec_network_policy_enabled | bool
+        - crowdsec_capi_enabled | bool
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'k8s/capi-egress-policy.yaml.j2') | from_yaml }}"
+
     - name: Wait for the central LAPI pod to be ready
       kubernetes.core.k8s_info:
         kind: Pod

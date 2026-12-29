@@ -404,6 +404,19 @@
     - ansible.builtin.import_role:
         name: homelab.apps.prometheus
       become: true
+      vars:
+        # Host-level exporter ports on LAN interfaces that Prometheus
+        # scrapes. These are classified as entity "world" by Cilium
+        # (LAN IPs are not recognized as cluster nodes).
+        # 9100=node_exporter, 9101=process-exporter,
+        # 6060=crowdsec, 8082=host Traefik metrics.
+        prometheus_lan_metrics_ports:
+          - 9100
+          - 9101
+          - 6060
+          - 8082
+        # LAN IPs of cluster nodes (from inventory internal_ip).
+        prometheus_lan_metrics_node_ips: "{{ groups['k8s_cluster'] | map('extract', hostvars, 'internal_ip') | list }}"
       tags: prometheus
 
     - ansible.builtin.import_role:

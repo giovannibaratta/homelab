@@ -43,11 +43,11 @@
         values: "{{ lookup('ansible.builtin.template', 'helm-values.yaml.j2') | from_yaml }}"
 
     # The seerr chart deploys a StatefulSet and does not expose a podLabels
-    # value. Apply the label via server-side apply with a separate field
+    # value. Apply labels via server-side apply with a separate field
     # manager — SSA tracks ownership per-field, so helm upgrades (which own
-    # the other fields) never revert it. The label marks this pod as an
-    # ingress backend for network policy selection.
-    - name: Label Seerr pod template for ingress backend
+    # the other fields) never revert them. Labels mark this pod for network
+    # policy selection (ingress backend, hairpin client).
+    - name: Label Seerr pod template for network policies
       kubernetes.core.k8s:
         kubeconfig: "{{ seerr_kubeconfig }}"
         state: present
@@ -62,5 +62,34 @@
               metadata:
                 labels:
                   homelab.io/ingress-backend: "true"
+                  homelab.io/hairpin-client: "true"
         server_side_apply:
           field_manager: ansible-seerr-labels
+
+    - name: Apply Seerr internet egress network policy
+      when: seerr_network_policy_enabled | bool
+      kubernetes.core.k8s:
+        kubeconfig: "{{ seerr_kubeconfig }}"
+        state: present
+        definition: "{{ lookup('template', 'internet-egress-policy.yaml.j2') | from_yaml }}"
+
+    # The SSA patch above modifies the pod template, which triggers a
+    # StatefulSet rolling update. Wait for the new pod to be ready before
+    # proceeding — the configuration tasks exec into the pod and would
+    # fail against a terminating or starting container.
+    - name: Wait for Seerr pod to be ready after label patch
+      kubernetes.core.k8s_info:
+        kubeconfig: "{{ seerr_kubeconfig }}"
+        api_version: v1
+        kind: Pod
+        namespace: "{{ seerr_namespace }}"
+        name: seerr-0
+      register: __seerr_pod
+      until:
+        - __seerr_pod.resources | length == 1
+        - __seerr_pod.resources[0].status.phase == "Running"
+        - >-
+          (__seerr_pod.resources[0].status.containerStatuses | default([])
+          | selectattr('ready', 'equalto', true) | list | length) > 0
+      retries: 30
+      delay: 5

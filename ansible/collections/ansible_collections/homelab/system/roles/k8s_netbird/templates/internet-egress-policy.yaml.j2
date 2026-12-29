@@ -1,0 +1,98 @@
+# CiliumClusterwideNetworkPolicy "netbird-internet-egress": governs outbound
+# internet flows from NetBird data-plane pods (exit-node, jump-node).
+#
+# Three conceptually distinct flows, each a separate rule:
+#
+#   stun     — NAT traversal public IP discovery via Google STUN
+#              (74.125.250.129:19302 UDP). Anycast IP is stable.
+#
+#   ssdp     — UPnP router discovery via SSDP multicast
+#              (239.255.255.250:1900 UDP). Fixed multicast address.
+#
+#   turn     — TURN relay on the LAN gateway VIP (port 3478 UDP).
+#              The VIP DNATs to the coturn instance on the VIP holder.
+#              Required for relay connections when direct P2P fails.
+#
+# Explicitly NOT allowed (blocked at enforcement):
+#   - 169.254.169.254:80 (cloud metadata endpoint — unexpected in homelab)
+#   - Any other external destination not listed above
+#
+# Gated by k8s_netbird_network_policy_enabled.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: netbird-internet-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app: netbird-exit-node
+  egress:
+    # STUN — NAT traversal public IP discovery
+    - toCIDR:
+        - {{ k8s_netbird_stun_server_ip }}/32
+      toPorts:
+        - ports:
+            - port: "19302"
+              protocol: UDP
+    # SSDP — UPnP router discovery (multicast)
+    - toCIDR:
+        - 239.255.255.250/32
+      toPorts:
+        - ports:
+            - port: "1900"
+              protocol: UDP
+    # TURN — relay via LAN gateway VIP (coturn)
+    - toCIDR:
+        - {{ network_gateway_virtual_ip }}/32
+      toPorts:
+        - ports:
+            - port: "3478"
+              protocol: UDP
+    # NetBird overlay management (CGNAT range, 100.64.0.0/10)
+    - toCIDR:
+        - 100.100.100.200/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: netbird-jump-node-internet-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app: netbird-jump-node
+  egress:
+    # STUN — NAT traversal public IP discovery
+    - toCIDR:
+        - {{ k8s_netbird_stun_server_ip }}/32
+      toPorts:
+        - ports:
+            - port: "19302"
+              protocol: UDP
+    # SSDP — UPnP router discovery (multicast)
+    - toCIDR:
+        - 239.255.255.250/32
+      toPorts:
+        - ports:
+            - port: "1900"
+              protocol: UDP
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: netbird-mgmt-internet-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app: netbird-mgmt
+  egress:
+    # Package repository access (pkgs.netbird.io)
+    - toCIDR:
+        - {{ k8s_netbird_pkgs_server_ip }}/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

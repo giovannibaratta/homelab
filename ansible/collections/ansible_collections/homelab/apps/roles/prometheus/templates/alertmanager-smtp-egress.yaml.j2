@@ -1,0 +1,27 @@
+# CiliumClusterwideNetworkPolicy "alertmanager-smtp-egress": allows the
+# Alertmanager pod to send email notifications via SMTP.
+#
+# The SMTP server IPs are provided via prometheus_alertmanager_smtp_server_ips.
+# CIDR rules are used because the endpoints are stable.
+#
+# Port 587 (submission) is the standard SMTP port for authenticated email
+# sending. STARTTLS is used for encryption.
+#
+# Gated by prometheus_network_policy_enabled.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: alertmanager-smtp-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: alertmanager
+  egress:
+    - toCIDR:
+{% for ip in prometheus_alertmanager_smtp_server_ips %}
+        - {{ ip }}/32
+{% endfor %}
+      toPorts:
+        - ports:
+            - port: "587"
+              protocol: TCP

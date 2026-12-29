@@ -5,3 +5,17 @@
     state: absent
     definition: "{{ lookup('ansible.builtin.template', 'discovery-deny-all.yaml.j2') | from_yaml }}"
   run_once: true
+
+- name: Remove DNS upstream egress CiliumClusterwideNetworkPolicy
+  when: not (k8s_firewall_dns_upstream_egress_enabled | default(false) | bool)
+  kubernetes.core.k8s:
+    state: absent
+    definition: "{{ lookup('ansible.builtin.template', 'dns-upstream-egress.yaml.j2') | from_yaml }}"
+  run_once: true
+
+- name: Remove LAN VIP egress CiliumClusterwideNetworkPolicy
+  when: not (k8s_firewall_lan_vip_egress_enabled | default(false) | bool)
+  kubernetes.core.k8s:
+    state: absent
+    definition: "{{ lookup('ansible.builtin.template', 'lan-vip-egress.yaml.j2') | from_yaml }}"
+  run_once: true

@@ -80,6 +80,7 @@
             labels:
               homelab.io/db-client: forgejo-db
               homelab.io/ingress-backend: "true"
+              homelab.io/hairpin-client: "true"
     server_side_apply:
       field_manager: ansible-forgejo-labels
   run_once: true

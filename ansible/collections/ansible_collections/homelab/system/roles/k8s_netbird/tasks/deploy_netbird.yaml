@@ -148,6 +148,13 @@
         state: present
         definition: "{{ lookup('template', 'coturn.yaml.j2') | from_yaml_all }}"
 
+- name: K8s Netbird | Apply internet egress network policies
+  when: k8s_netbird_network_policy_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'internet-egress-policy.yaml.j2') | from_yaml_all }}"
+  run_once: true
+
 - name: K8s Netbird | Manage ad-hoc host Traefik router
   delegate_to: "{{ item }}"
   loop: "{{ groups['all'] }}"

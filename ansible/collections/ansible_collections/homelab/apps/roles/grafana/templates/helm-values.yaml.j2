@@ -18,6 +18,7 @@ podAnnotations:
   checksum/provisioning: {{ __grafana_config_checksum | to_json }}
 podLabels:
   homelab.io/ingress-backend: "true"
+  homelab.io/hairpin-client: "true"
 rbac:
   create: false
 serviceAccount:

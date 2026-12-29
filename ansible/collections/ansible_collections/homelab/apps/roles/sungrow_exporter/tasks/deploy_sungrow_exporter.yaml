@@ -43,3 +43,10 @@
         state: present
         definition: "{{ lookup('template', 'traefik-routes.yaml.j2') | from_yaml }}"
       run_once: true
+
+    - name: Sungrow Exporter | Apply internet egress network policy
+      when: sungrow_exporter_network_policy_enabled | bool
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'internet-egress-policy.yaml.j2') | from_yaml }}"
+      run_once: true

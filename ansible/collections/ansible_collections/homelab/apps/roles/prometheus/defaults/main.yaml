@@ -25,3 +25,16 @@ prometheus_scrape_timeout: 10s
 # Shared with configuration roles: resource labels must match these selectors.
 prometheus_resource_selector_labels:
   monitoring.homelab/stack: "{{ prometheus_k8s_helm_release }}"
+
+# Network policy toggle
+prometheus_network_policy_enabled: true
+
+# AWS SES SMTP endpoints for Alertmanager email notifications (us-east-1).
+# These are regional and stable — CIDR rules are appropriate.
+prometheus_alertmanager_smtp_server_ips:
+  - "44.212.106.134"
+  - "54.158.149.228"
+
+# prometheus_lan_metrics_ports and prometheus_lan_metrics_node_ips have no
+# defaults — they are provided by the playbook since they depend on
+# host-level exporter ports and inventory LAN IPs.

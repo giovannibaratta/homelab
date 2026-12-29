@@ -1,0 +1,35 @@
+# CiliumClusterwideNetworkPolicy "lan-vip-egress": allows pods carrying the
+# label homelab.io/hairpin-client="true" to reach services via the LAN gateway
+# VIP (address from network_gateway_virtual_ip).
+#
+# "Hairpin" refers to the network path: a pod calls a service by its public
+# hostname, which resolves to the LAN VIP. The traffic hairpins at the
+# gateway — out to the host-level reverse proxy and back into the cluster
+# to the backend pod — instead of going directly pod-to-pod.
+#
+# The LAN VIP is a keepalived address that DNATs to the host-level reverse
+# proxy HTTPS entrypoint on whichever node holds the VIP. The host-level
+# proxy enforces which hostname routes to which backend. Cilium's role is
+# only to allow pod->VIP egress for pods that legitimately need it.
+# The return path (host proxy -> backend pod) is covered by host-ingress.
+#
+# Cilium classifies LAN IPs as entity "world" (only the k8s-cp interface
+# IPs are recognized as cluster nodes).
+#
+# Label injection is the owning role's responsibility. This policy selects
+# only on the label and has no knowledge of which workloads carry it.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: lan-vip-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/hairpin-client: "true"
+  egress:
+    - toCIDR:
+        - {{ network_gateway_virtual_ip }}/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

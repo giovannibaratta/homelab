@@ -28,6 +28,7 @@ spec:
       labels:
         app: netbird-mgmt
         homelab.io/ingress-backend: "true"
+        homelab.io/hairpin-client: "true"
     spec:
       priorityClassName: "{{ k8s_netbird_priority_class_name }}"
       containers:

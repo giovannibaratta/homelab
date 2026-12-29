@@ -1,0 +1,29 @@
+# CiliumClusterwideNetworkPolicy "sungrow-internet-egress": allows the
+# sungrow-exporter pod to fetch solar production data from the Sungrow
+# iSolarCloud API.
+#
+# Uses toFQDNs because the API is behind AWS infrastructure (ELB, EC2) with
+# dynamic IPs. All observed IPs (63.184.61.12, 3.127.83.195, 3.76.156.115)
+# serve TLS certificates for *.isolarcloud.eu. The region is configured via
+# sungrow_exporter_region (default: "eu").
+#
+# Cilium's DNS proxy (transparent mode) intercepts pod DNS queries and
+# builds the FQDN->IP mapping from responses.
+#
+# Gated by sungrow_exporter_network_policy_enabled.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: sungrow-internet-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: sungrow-exporter
+  egress:
+    - toFQDNs:
+        - matchPattern: "*.isolarcloud.eu"
+        - matchPattern: "*.isolarcloud.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

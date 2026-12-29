@@ -16,3 +16,6 @@ seerr_sonarr_root_folder: /data
 seerr_radarr_root_folder: /data
 seerr_sonarr_profile_name: HighQuality-ITA
 seerr_radarr_profile_name: High Quality - Italian
+
+# Apply CiliumClusterwideNetworkPolicy for internet egress (metadata APIs).
+seerr_network_policy_enabled: true

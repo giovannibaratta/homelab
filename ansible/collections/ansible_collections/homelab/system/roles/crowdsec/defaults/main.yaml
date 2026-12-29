@@ -88,6 +88,9 @@ crowdsec_capi_enabled: false
 crowdsec_console_enroll_instance_name: "homelab-k8s"
 crowdsec_console_enroll_tags: "k8s homelab"
 
+# Apply CiliumClusterwideNetworkPolicy for LAPI egress (CAPI access).
+crowdsec_network_policy_enabled: true
+
 # Central LAPI database: the crowdsec-db CloudNativePG cluster is declared in
 # install_kubernetes.yaml (homelab.system.k8s_db), alongside the other app
 # databases. These values only build the in-cluster service DNS name.

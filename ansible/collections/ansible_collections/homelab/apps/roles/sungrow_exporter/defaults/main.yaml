@@ -18,3 +18,6 @@ sungrow_exporter_db_host: "sungrow-exporter-db-rw.cnpg-clusters.svc.cluster.loca
 sungrow_exporter_db_port: 5432
 sungrow_exporter_db_name: "sungrow-exporter-db"
 sungrow_exporter_db_user: "sungrow_exporter"
+
+# Apply CiliumClusterwideNetworkPolicy for internet egress (iSolarCloud API).
+sungrow_exporter_network_policy_enabled: true

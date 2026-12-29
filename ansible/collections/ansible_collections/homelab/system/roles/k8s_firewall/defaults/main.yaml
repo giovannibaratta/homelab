@@ -7,3 +7,10 @@
 # together with policyAuditMode and remove it before
 # applying allow policies.
 k8s_firewall_discovery_deny_all: false
+
+# Apply the dns-upstream-egress CCNP (coredns -> upstream DNS resolvers).
+k8s_firewall_dns_upstream_egress_enabled: true
+
+# Apply the lan-vip-egress CCNP (hairpin-client pods -> LAN gateway VIP :443).
+# The VIP address comes from network_gateway_virtual_ip (inventory).
+k8s_firewall_lan_vip_egress_enabled: true

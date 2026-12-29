@@ -70,3 +70,34 @@
   retries: "{{ (prometheus_k8s_wait_timeout | int / 5) | int }}"
   delay: 5
   loop: [prometheus, alertmanager]
+
+- name: Validate LAN metrics variables are provided
+  when: prometheus_network_policy_enabled | bool
+  ansible.builtin.assert:
+    that:
+      - prometheus_lan_metrics_ports is defined
+      - prometheus_lan_metrics_ports is sequence
+      - prometheus_lan_metrics_ports | length > 0
+      - prometheus_lan_metrics_node_ips is defined
+      - prometheus_lan_metrics_node_ips is sequence
+      - prometheus_lan_metrics_node_ips | length > 0
+    quiet: true
+    fail_msg: >-
+      Pass non-empty prometheus_lan_metrics_ports and
+      prometheus_lan_metrics_node_ips lists. The playbook provides them.
+
+- name: Apply Alertmanager SMTP egress network policy
+  when: prometheus_network_policy_enabled | bool
+  kubernetes.core.k8s:
+    kubeconfig: "{{ prometheus_k8s_kubeconfig }}"
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'alertmanager-smtp-egress.yaml.j2') | from_yaml }}"
+  run_once: true
+
+- name: Apply LAN metrics egress network policy
+  when: prometheus_network_policy_enabled | bool
+  kubernetes.core.k8s:
+    kubeconfig: "{{ prometheus_k8s_kubeconfig }}"
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'lan-metrics-egress.yaml.j2') | from_yaml }}"
+  run_once: true

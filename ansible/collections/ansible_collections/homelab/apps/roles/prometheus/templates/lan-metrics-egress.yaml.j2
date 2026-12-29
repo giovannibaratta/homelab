@@ -1,0 +1,32 @@
+# CiliumClusterwideNetworkPolicy "lan-metrics-egress": allows the Prometheus
+# pod to scrape host-level metrics endpoints on the LAN interfaces of each
+# node.
+#
+# Host-level exporters listen on LAN IPs, which Cilium classifies as entity
+# "world" (not as cluster nodes — only the k8s-cp interface IPs are).
+#
+# These are infrastructure metrics — host-level exporters on LAN interfaces
+# rather than pod endpoints on cluster IPs.
+#
+# The node LAN IPs and port list are provided by the playbook as
+# prometheus_lan_metrics_node_ips and prometheus_lan_metrics_ports.
+# Gated by prometheus_network_policy_enabled.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: prometheus-lan-metrics-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  egress:
+    - toCIDR:
+{% for ip in prometheus_lan_metrics_node_ips %}
+        - {{ ip }}/32
+{% endfor %}
+      toPorts:
+        - ports:
+{% for port in prometheus_lan_metrics_ports %}
+            - port: "{{ port }}"
+              protocol: TCP
+{% endfor %}

@@ -77,5 +77,6 @@
                 labels:
                   homelab.io/db-client: trek-db
                   homelab.io/ingress-backend: "true"
+                  homelab.io/hairpin-client: "true"
         server_side_apply:
           field_manager: ansible-trek-labels

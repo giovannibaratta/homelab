@@ -1,0 +1,35 @@
+# CiliumClusterwideNetworkPolicy "seerr-internet-egress": allows the Seerr
+# pod to fetch media metadata from external APIs.
+#
+# Uses toFQDNs because these APIs are behind CDN/Cloudflare/AWS with dynamic
+# IPs. Observed IPs span Cloudflare (104.16.x, 188.114.x), AWS CloudFront
+# (3.165.x), AWS EC2 (52.5.x, 54.156.x), and GitHub (140.82.121.x).
+#
+# FQDNs covered:
+#   - api.themoviedb.org       — TMDB metadata API
+#   - image.tmdb.org           — TMDB image CDN
+#   - api.thetvdb.com          — TVDB metadata API
+#   - api.github.com           — GitHub API (update checks)
+#
+# Cilium's DNS proxy (transparent mode) intercepts pod DNS queries and
+# builds the FQDN->IP mapping from responses.
+#
+# Gated by seerr_network_policy_enabled.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: seerr-internet-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: seerr-chart
+  egress:
+    - toFQDNs:
+        - matchName: api.themoviedb.org
+        - matchName: image.tmdb.org
+        - matchName: api.thetvdb.com
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

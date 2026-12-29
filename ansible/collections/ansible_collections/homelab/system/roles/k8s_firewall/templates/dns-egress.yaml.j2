@@ -4,6 +4,11 @@
 # address, so it matches the "host" entity. Upstream resolution from the
 # node-local cache to coredns is host->pod traffic, covered by
 # host-ingress.
+#
+# The rules.dns L7 section enables Cilium's DNS proxy to intercept DNS
+# responses and populate FQDN->IP mappings for toFQDNs egress rules.
+# Without it, the proxy sees DNS traffic at L3/L4 but never processes
+# responses, leaving the FQDN cache empty.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
@@ -19,3 +24,6 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"

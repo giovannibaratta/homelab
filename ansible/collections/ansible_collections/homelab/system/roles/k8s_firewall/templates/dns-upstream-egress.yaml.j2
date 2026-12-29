@@ -1,0 +1,30 @@
+# CiliumClusterwideNetworkPolicy "dns-upstream-egress": allows coredns pods
+# to forward queries to the upstream DNS resolvers defined in
+# upstream_dns_servers (kubespray group vars). These resolvers are on the
+# LAN, which Cilium classifies as entity "world" — not as cluster nodes —
+# so they need an explicit CIDR allow rule.
+#
+# Selected via the existing k8s-app=kube-dns label that kubespray sets on
+# coredns pods. No custom label injection needed.
+#
+# Port 53 UDP+TCP: UDP for standard queries, TCP for large responses (DNSSEC,
+# zone transfers) and as fallback when UDP is truncated.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: dns-upstream-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s-app: kube-dns
+  egress:
+    - toCIDR:
+{% for dns_server in upstream_dns_servers %}
+        - {{ dns_server }}/32
+{% endfor %}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP

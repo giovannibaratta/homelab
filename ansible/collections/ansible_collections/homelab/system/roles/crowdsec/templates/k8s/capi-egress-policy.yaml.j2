@@ -1,0 +1,28 @@
+# CiliumClusterwideNetworkPolicy "capi-egress": allows the CrowdSec Local API
+# pod to reach the CrowdSec Central API (CAPI) for blocklist pulls and
+# signal sharing.
+#
+# Uses toFQDNs because CAPI is behind AWS infrastructure with dynamic IPs
+# (12+ observed IPs across eu-west-1, eu-central-1, us-east-1). Cilium's DNS
+# proxy (transparent mode) intercepts pod DNS queries and builds the
+# FQDN->IP mapping from responses.
+#
+# Only applied when crowdsec_capi_enabled is true — the flow only exists
+# when CAPI integration is configured.
+#
+# Gated by crowdsec_network_policy_enabled.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: crowdsec-capi-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: crowdsec-lapi
+  egress:
+    - toFQDNs:
+        - matchPattern: "*.crowdsec.net"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

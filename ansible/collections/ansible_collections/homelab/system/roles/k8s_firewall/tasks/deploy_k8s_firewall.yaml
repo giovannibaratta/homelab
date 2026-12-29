@@ -12,6 +12,20 @@
     definition: "{{ lookup('ansible.builtin.template', 'dns-egress.yaml.j2') | from_yaml }}"
   run_once: true
 
+- name: Apply DNS upstream egress CiliumClusterwideNetworkPolicy
+  when: k8s_firewall_dns_upstream_egress_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'dns-upstream-egress.yaml.j2') | from_yaml }}"
+  run_once: true
+
+- name: Apply LAN VIP egress CiliumClusterwideNetworkPolicy
+  when: k8s_firewall_lan_vip_egress_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('ansible.builtin.template', 'lan-vip-egress.yaml.j2') | from_yaml }}"
+  run_once: true
+
 - name: Apply host ingress CiliumClusterwideNetworkPolicy
   kubernetes.core.k8s:
     state: present

@@ -1,0 +1,30 @@
+# CiliumClusterwideNetworkPolicy "backup-egress": allows CNPG instance pods
+# to reach the S3-compatible backup endpoint (Cloudflare R2) for WAL archiving
+# and scheduled backups.
+#
+# Uses toFQDNs instead of toCIDR because Cloudflare R2 anycast IPs can change.
+# Cilium's DNS proxy (transparent mode) intercepts pod DNS queries and builds
+# the FQDN->IP mapping from responses.
+#
+# The FQDN pattern *.r2.cloudflarestorage.com matches the account-specific
+# endpoint (e.g. <account-id>.eu.r2.cloudflarestorage.com) configured in
+# k8s_db_backup_s3_endpoint.
+#
+# Gated by k8s_db_network_policy_enabled (same flag as db-ingress-policy).
+# Only applied when at least one cluster has backup_enabled — the flow only
+# exists when backups are configured.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: backup-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  egress:
+    - toFQDNs:
+        - matchPattern: "*.r2.cloudflarestorage.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

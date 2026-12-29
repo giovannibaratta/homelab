@@ -33,3 +33,10 @@ k8s_netbird_dashboard_version: "v2.98.0"
 k8s_netbird_relay_version: "0.83.2"
 # Available versions https://hub.docker.com/r/coturn/coturn/tags
 k8s_netbird_coturn_version: "4.19.2"
+
+# Internet egress network policy
+k8s_netbird_network_policy_enabled: true
+# Google STUN server for NAT traversal (stable anycast IP)
+k8s_netbird_stun_server_ip: "74.125.250.129"
+# NetBird package repository server (pkgs.netbird.io, stable IP)
+k8s_netbird_pkgs_server_ip: "5.22.212.152"
