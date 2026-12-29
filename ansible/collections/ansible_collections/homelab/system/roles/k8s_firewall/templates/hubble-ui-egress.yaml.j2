@@ -1,0 +1,29 @@
+# CiliumClusterwideNetworkPolicy "hubble-ui-egress": allows the Hubble UI
+# pod to query the Hubble relay for flow data on port 4245 (gRPC).
+#
+# Cilium requires both sides of a pod-to-pod connection to allow it:
+# the relay's ingress (governed by the hubble-relay policy) and the
+# UI's egress (this policy).
+#
+# The UI carries the label homelab.io/hubble-ui="true", injected via
+# the cilium chart values. The relay carries homelab.io/hubble-relay="true".
+#
+# User access to the UI frontend (port 8081) is ingress traffic from
+# the host entity, governed by the host-ingress policy, not this one.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: hubble-ui-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/hubble-ui: "true"
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            homelab.io/hubble-relay: "true"
+      toPorts:
+        - ports:
+            - port: "4245"
+              protocol: TCP

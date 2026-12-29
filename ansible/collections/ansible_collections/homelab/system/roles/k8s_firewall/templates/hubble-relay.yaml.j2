@@ -1,0 +1,48 @@
+# CiliumClusterwideNetworkPolicy "hubble-relay": governs network flows to
+# and from the Hubble relay pod.
+#
+# The relay aggregates flow data from all cilium agents and serves it to
+# the Hubble UI. It carries the label homelab.io/hubble-relay="true",
+# injected via the cilium chart values.
+#
+# Ingress rules:
+#
+#   ui-to-relay — the Hubble UI backend queries the relay for flow data
+#   on port 4245 (gRPC). The UI carries homelab.io/hubble-ui="true".
+#
+# Egress rules:
+#
+#   relay-to-agents — the relay initiates gRPC connections to every
+#   cilium agent on port 4244 to collect flow data. Agents run on the
+#   host network (node IPs), so the destination entities are "host"
+#   (local node) and "remote-node" (peer nodes). Return traffic is
+#   stateful and needs no separate ingress rule on the agent side.
+#
+# User access to the Hubble UI frontend (port 8081) arrives from the
+# host entity (cilium_host IP via port-forward or host proxy) and is
+# governed by the host-ingress policy, not this one.
+
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: hubble-relay
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/hubble-relay: "true"
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            homelab.io/hubble-ui: "true"
+      toPorts:
+        - ports:
+            - port: "4245"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "4244"
+              protocol: TCP

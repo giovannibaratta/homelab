@@ -46,8 +46,12 @@ cilium_extra_values:
     # The UI has no built-in auth.
     relay:
       enabled: true
+      podLabels:
+        homelab.io/hubble-relay: "true"
     ui:
       enabled: true
+      podLabels:
+        homelab.io/hubble-ui: "true"
     # Flow/drop metrics for Prometheus
     metrics:
       enabled:
