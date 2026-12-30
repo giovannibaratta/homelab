@@ -1,9 +1,9 @@
 # Available versions https://ghcr.io/zitadel/zitadel
 idp_zitadel_image_repository: ghcr.io/zitadel/zitadel
-idp_zitadel_version: v4.20.5
+idp_zitadel_version: v4.23.2
 idp_zitadel_container_user: zitadel
 idp_zitadel_conf_dir: /app/zitadel/conf
-idp_zitadel_db_version: 16.3-alpine
+idp_zitadel_db_version: 16.16-alpine
 idp_zitadel_db_container_user: zitadeldb
 idp_zitadel_db_conf_dir: /app/zitadeldb/conf
 idp_zitadel_db_work_dir: /app/zitadeldb/work
