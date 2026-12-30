@@ -1,0 +1,191 @@
+---
+# All tasks in this file run against the loopback-published web listener and
+# authenticate with HTTP basic auth. AdGuard Home answers bare 401 challenges
+# (no WWW-Authenticate header), so force_basic_auth is required.
+- name: Wait for the AdGuard Home REST API
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/status"
+    method: GET
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    status_code: [200, 401, 302, -1]
+  register: __adguard_api_status
+  until: __adguard_api_status.status == 200
+  retries: 10
+  delay: 3
+  no_log: true
+
+- name: Read the current DNS configuration
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/dns_info"
+    method: GET
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    status_code: [200]
+  register: __adguard_dns_info
+  changed_when: false
+  no_log: true
+
+- name: Define the desired DNS configuration
+  ansible.builtin.set_fact:
+    __adguard_dns_desired:
+      upstream_dns: "{{ adguard_upstream_dns }}"
+      bootstrap_dns: "{{ adguard_bootstrap_dns }}"
+      fallback_dns: []
+      upstream_mode: "{{ adguard_upstream_mode }}"
+      upstream_timeout: 10
+      cache_size: "{{ adguard_cache_size }}"
+      cache_enabled: true
+      dnssec_enabled: false
+      disable_ipv6: false
+      protection_enabled: true
+      blocking_mode: default
+      blocked_response_ttl: 10
+
+- name: Compute DNS configuration drift
+  ansible.builtin.set_fact:
+    __adguard_dns_drift: >-
+      {%- set ns = namespace(keys=[]) -%}
+      {%- for key, value in __adguard_dns_desired.items() -%}
+      {%- if __adguard_dns_info.json.get(key) != value -%}
+      {%- set _ = ns.keys.append(key) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ ns.keys }}
+
+# POST /control/dns_config patches only the sent keys; omitted keys are left
+# unchanged, so re-posting the desired subset is safe.
+- name: Apply the desired DNS configuration
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/dns_config"
+    method: POST
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: "{{ __adguard_dns_desired }}"
+    status_code: [200]
+  when: __adguard_dns_drift | length > 0
+  no_log: true
+
+- name: Read the current filtering status
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/filtering/status"
+    method: GET
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    status_code: [200]
+  register: __adguard_filtering_status
+  changed_when: false
+  no_log: true
+
+# POST /control/filtering/config replaces both fields, so always send both.
+- name: Apply the filter update interval
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/filtering/config"
+    method: POST
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      enabled: true
+      interval: 24
+    status_code: [200]
+  when: >-
+    (not (__adguard_filtering_status.json.enabled | default(false) | bool)) or
+    (__adguard_filtering_status.json.interval | default(0) | int != 24)
+  no_log: true
+
+# add_url rejects duplicate URLs, so only add blocklists that are missing.
+- name: Ensure the configured blocklists are present
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/filtering/add_url"
+    method: POST
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: "{{ item.name }}"
+      url: "{{ item.url }}"
+      whitelist: false
+    status_code: [200]
+  loop: "{{ adguard_filters }}"
+  when: >-
+    item.url not in (__adguard_filtering_status.json.filters | default([]) | map(attribute='url') | list)
+  no_log: true
+
+- name: Read the current DNS rewrites
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/rewrite/list"
+    method: GET
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    status_code: [200]
+  register: __adguard_rewrite_list
+  changed_when: false
+  no_log: true
+
+- name: Combine static and dynamic DNS rewrites
+  ansible.builtin.set_fact:
+    __adguard_all_rewrites: "{{ adguard_static_dns_rewrites + adguard_dns_rewrites }}"
+
+- name: Compute missing DNS rewrites
+  ansible.builtin.set_fact:
+    __adguard_missing_rewrites: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for item in __adguard_all_rewrites -%}
+      {%- set found = __adguard_rewrite_list.json | default([]) | selectattr('domain', 'equalto', item.domain) | selectattr('answer', 'equalto', item.answer) | list -%}
+      {%- if found | length == 0 -%}
+      {%- set _ = ns.items.append(item) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ ns.items }}
+
+# rewrite/add performs no duplicate check, so only add missing (domain, answer)
+# pairs; rewrites created through the web UI are left untouched.
+- name: Add missing DNS rewrites
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/rewrite/add"
+    method: POST
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      domain: "{{ item.domain }}"
+      answer: "{{ item.answer }}"
+    status_code: [200]
+  loop: "{{ __adguard_missing_rewrites }}"
+  no_log: true
+
+- name: Read the DNS rewrite settings
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/rewrite/settings"
+    method: GET
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    status_code: [200]
+  register: __adguard_rewrite_settings
+  changed_when: false
+  no_log: true
+
+- name: Ensure DNS rewrites are enabled
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/control/rewrite/settings/update"
+    method: PUT
+    url_username: "{{ adguard_admin_user }}"
+    url_password: "{{ adguard_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      enabled: true
+    status_code: [200]
+  when: not (__adguard_rewrite_settings.json.enabled | default(false) | bool)
+  no_log: true

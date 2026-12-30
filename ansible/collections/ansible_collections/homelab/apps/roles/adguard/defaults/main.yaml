@@ -1,4 +1,24 @@
 ---
 adguard_dns_rewrites: []
 # Available versions https://hub.docker.com/r/adguard/adguardhome/tags
-adguard_version: v0.107.73
+adguard_version: v1.0.3
+
+# adguard_admin_user and adguard_admin_password are intentionally not
+# defaulted here: both are provided at runtime and asserted by the role.
+# The password must correspond to adguardhome_hashed_password (also
+# runtime-provided), which is used in the bootstrap configuration.
+
+# Upstream resolvers and cache settings applied through the REST API.
+adguard_upstream_dns:
+  - https://dns.cloudflare.com/dns-query
+  - https://dns.google.com/dns-query
+adguard_bootstrap_dns:
+  - 1.1.1.1
+  - 8.8.8.8
+adguard_upstream_mode: load_balance
+adguard_cache_size: 4194304
+
+# Blocklists ensured through the REST API (added when missing).
+adguard_filters:
+  - name: Hagezi DNS blocklist
+    url: https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt

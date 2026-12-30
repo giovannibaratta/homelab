@@ -1,0 +1,31 @@
+---
+- name: Remove AdGuard Home when disabled
+  when: not (__adguard_enabled | bool)
+  block:
+    - name: Gather services for AdGuard Home cleanup
+      ansible.builtin.service_facts:
+
+    - name: Stop and disable the AdGuard Home service
+      ansible.builtin.systemd_service:
+        name: adguardhome.service
+        state: stopped
+        enabled: false
+      # systemd can retain an inactive, not-found unit in service_facts after
+      # its Quadlet has been removed; it cannot be stopped as a loaded service.
+      when:
+        - "'adguardhome.service' in ansible_facts.services"
+        - ansible_facts.services['adguardhome.service'].status | default('') != 'not-found'
+
+    # Quadlet services are generated. Removing the definition disables startup.
+    # Preserve /app/adguardhome (configuration, query log, statistics); the
+    # operator may need it for rollback.
+    - name: Remove the AdGuard Home Quadlet definition
+      ansible.builtin.file:
+        path: /etc/containers/systemd/adguardhome.container
+        state: absent
+      register: __adguard_quadlet_removed
+
+    - name: Reload systemd after the Quadlet removal
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: __adguard_quadlet_removed.changed

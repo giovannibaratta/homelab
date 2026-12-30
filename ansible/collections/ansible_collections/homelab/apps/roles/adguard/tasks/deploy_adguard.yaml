@@ -1,0 +1,147 @@
+---
+- name: Deploy AdGuard Home on enabled hosts
+  when: __adguard_enabled | bool
+  block:
+    - name: Validate AdGuard Home inputs
+      ansible.builtin.assert:
+        that:
+          - adguard_admin_user is defined and adguard_admin_user | string | trim | length > 0
+          - adguardhome_hashed_password is defined and adguardhome_hashed_password | string | trim | length > 0
+          - adguard_admin_password is defined and adguard_admin_password | string | trim | length > 0
+          - adguard_static_dns_rewrites is defined and adguard_static_dns_rewrites | type_debug == 'list'
+        fail_msg: >-
+          deploy_adguard requires adguard_admin_user, adguardhome_hashed_password
+          (bcrypt hash used in the bootstrap configuration), adguard_admin_password
+          (plaintext matching that hash, used for REST API basic auth) and
+          adguard_static_dns_rewrites (list) to be provided.
+      no_log: true
+
+    - name: Gather the list of installed systemd services
+      ansible.builtin.service_facts:
+
+    - name: Disable BIND9 and its variants if they exist
+      block:
+        # List of common service names for BIND on Debian/Ubuntu systems.
+        # 'bind9' is the common name for the BIND service on Debian/Ubuntu systems.
+        # 'named' is often a symlink to 'bind9'.
+        - name: Stop and disable BIND services
+          ansible.builtin.service:
+            name: "{{ item }}"
+            state: stopped
+            enabled: no
+          loop:
+            - named
+            - bind9
+            - named-chroot
+          when: >-
+            (item in ansible_facts.services and ansible_facts.services[item].get('status', '') != 'not-found') or
+            ((item ~ '.service') in ansible_facts.services and ansible_facts.services[item ~ '.service'].get('status', '') != 'not-found')
+
+      rescue:
+        - name: BIND service check resulted in an error (informational)
+          ansible.builtin.debug:
+            msg: "Could not disable one of the BIND services, which is expected if it was not installed. No action needed."
+
+    - name: Create /app/adguardhome/work directory
+      ansible.builtin.file:
+        path: /app/adguardhome/work
+        state: directory
+        mode: "0700"
+        owner: root
+        group: root
+
+    - name: Create /app/adguardhome/conf directory
+      ansible.builtin.file:
+        path: /app/adguardhome/conf
+        state: directory
+        mode: "0700"
+        owner: root
+        group: root
+
+    - name: Check whether the AdGuard Home configuration already exists
+      ansible.builtin.stat:
+        path: /app/adguardhome/conf/AdGuardHome.yaml
+      register: __adguard_conf_stat
+
+    - name: Write the bootstrap configuration on first install
+      ansible.builtin.template:
+        src: AdGuardHome.yaml.j2
+        dest: /app/adguardhome/conf/AdGuardHome.yaml
+        mode: "0600"
+        owner: root
+        group: root
+        backup: yes
+      when: not __adguard_conf_stat.stat.exists
+      notify: Restart AdGuard Home service
+
+    - name: Create adguardhome Quadlet
+      containers.podman.podman_container:
+        name: adguardhome
+        image: "docker.io/adguard/adguardhome:{{ adguard_version }}"
+        state: quadlet
+        recreate: true
+
+        volumes:
+          - "/app/adguardhome/work:/opt/adguardhome/work"
+          - "/app/adguardhome/conf:/opt/adguardhome/conf"
+
+        ports:
+          - "{{ internal_ip_address }}:53:53/tcp"
+          - "{{ internal_ip_address }}:53:53/udp"
+          # Loopback-only publishing so the REST API tasks can reach the web
+          # listener from the host.
+          - "127.0.0.1:3000:3000/tcp"
+
+        labels:
+          traefik.enable: "true"
+
+          # Web interface
+          traefik.http.routers.adguard.rule: "Host(`adguard.{{ internal_domain }}`)"
+          traefik.http.routers.adguard.entrypoints: "websecure"
+          traefik.http.routers.adguard.tls.certresolver: "letsencrypt"
+          traefik.http.routers.adguard.tls.domains[0].main: "adguard.{{ internal_domain }}"
+          traefik.http.routers.adguard.service: "adguard"
+          traefik.http.services.adguard.loadbalancer.server.port: "3000"
+
+          # DNS-over-HTTPS (DoH) — served on the web listener together with the
+          # web interface; TLS is terminated by the reverse proxy.
+          traefik.http.routers.adguard-doh.rule: "Host(`adguard.{{ internal_domain }}`)&&Path(`/dns-query`)"
+          traefik.http.routers.adguard-doh.entrypoints: "websecure"
+          traefik.http.routers.adguard-doh.tls.certresolver: "letsencrypt"
+          traefik.http.routers.adguard-doh.tls.domains[0].main: "adguard.{{ internal_domain }}"
+          traefik.http.routers.adguard-doh.service: "adguard-doh"
+          traefik.http.services.adguard-doh.loadbalancer.server.port: "3000"
+
+          # DoT/DoQ routers removed: AdGuard Home only serves them with
+          # tls.enabled and its own certificates; encrypted DNS is provided via
+          # DoH on the web listener.
+
+        quadlet_options:
+          - |
+            [Service]
+            Restart=on-failure
+            TimeoutStopSec=70
+
+            [Install]
+            WantedBy=default.target
+
+      register: adguardhome_service_unit
+      notify:
+        - Reload systemd daemons for adguard role
+        - Restart AdGuard Home service
+
+- name: Flush the handlers for adguard role
+  ansible.builtin.meta: flush_handlers
+  when: __adguard_enabled | bool
+
+- name: Start AdGuard Home and apply its REST API configuration
+  when: __adguard_enabled | bool
+  block:
+    - name: Enable and start adguardhome service
+      ansible.builtin.systemd_service:
+        name: adguardhome
+        enabled: true
+        state: started
+
+    - name: Configure AdGuard Home through its REST API
+      ansible.builtin.import_tasks: configure_adguard.yaml

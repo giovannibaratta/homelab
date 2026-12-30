@@ -383,7 +383,6 @@
       tags: monitoring
 
     - name: Deploy AdGuard Home
-      when: deploy_adguard | bool
       ansible.builtin.import_role:
         name: homelab.apps.adguard
       become: true
@@ -398,6 +397,18 @@
           {%- endif -%}
           {%- endfor -%}
           {{ records }}
+        # Static rewrites; the node addresses are hardcoded for now.
+        adguard_static_dns_rewrites:
+          - domain: "*.{{ internal_domain }}"
+            answer: 172.16.255.254
+          - domain: node-test
+            answer: 172.20.0.252
+          - domain: node1
+            answer: 172.20.0.1
+          - domain: node2
+            answer: 172.20.0.2
+          - domain: node3
+            answer: 172.20.0.3
       tags:
         - first-setup
         - adguard
