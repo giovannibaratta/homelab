@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """pre_tool hook guard for the homelab repo.
 
-Two modes, selected from the payload:
-
 - Subagent sessions (parent_session_id set): strict ALLOWLIST, fail-closed.
   Every command segment must be an allowed read-only operation; anything
-  else is denied. This covers the dependency-audit agent, whose bash calls
-  must stay read-only. Note: applies to all subagents, not just one agent.
-- Main sessions: BLOCKLIST matched at command position (executable +
-  subcommand). Known mutating/deploy commands are denied; everything else
-  passes through to the normal permission prompt. Structural matching means
-  text that merely mentions a blocked word (e.g. a grep pattern containing
-  "pip install") does not trigger a denial.
+  else is denied. In this repo the only subagent that can run shell
+  commands is dependency-audit (explore has no shell), so this effectively
+  guards only that agent.
+- Main sessions (parent_session_id null): NOT guarded. The hook allows
+  everything so other work in this repo is never blocked.
 
 Exit 0 with empty stdout allows the call; exit 0 with a JSON deny decision
 on stdout blocks it. Unparseable payloads and non-shell tools fail open.
@@ -24,42 +20,9 @@ import shlex
 import sys
 
 # ---------------------------------------------------------------------------
-# Main-session mode: blocklist, matched at command position.
-#
-# A rule fires only when a command segment's executable and subcommand
-# match, so text that merely mentions a blocked word (a grep pattern
-# containing "pip install", an echoed command name) does not false-positive.
-# Main mode is permissive by design: anything unmatched falls through to the
-# normal permission prompt.
+# Shared: global flags that take a value and can precede a subcommand.
+# Used by the subagent allowlist checkers (git, kubectl, helm, ...).
 # ---------------------------------------------------------------------------
-
-# (executables, subcommands, reason). subcommands=None matches any invocation.
-BLOCKLIST_RULES = [
-    ({"ansible-playbook", "ansible-pull"}, None,
-     "ansible-playbook/pull is a deploy command"),
-    ({"kubectl"}, {"apply", "create", "delete", "replace", "patch",
-                   "rollout", "scale", "drain", "cordon"},
-     "kubectl apply/create/delete/patch/rollout modifies cluster state"),
-    ({"helm"}, {"upgrade", "install", "uninstall", "rollback"},
-     "helm upgrade/install/uninstall/rollback modifies cluster state"),
-    ({"podman", "docker"}, {"run", "stop", "restart", "rm", "pull", "push",
-                            "build"},
-     "podman/docker run/stop/rm/pull/push/build changes container state"),
-    ({"systemctl"}, {"start", "stop", "restart", "enable", "disable",
-                     "daemon-reload"},
-     "systemctl start/stop/restart/enable/disable changes service state"),
-    ({"apt", "apt-get"}, {"install", "upgrade", "remove"},
-     "apt install/upgrade/remove modifies the system"),
-    ({"dnf", "yum"}, {"install", "upgrade"},
-     "dnf/yum install/upgrade modifies the system"),
-    ({"pip", "pip3"}, {"install"},
-     "pip install modifies the environment"),
-    ({"git"}, {"push", "commit", "merge", "rebase", "clean", "restore"},
-     "git push/commit/merge/rebase/clean/restore mutates the repository"),
-    ({"nft"}, {"add", "delete"}, "nft add/delete modifies firewall"),
-    ({"ufw"}, {"enable", "disable", "allow", "deny"},
-     "ufw enable/disable/allow/deny modifies firewall"),
-]
 
 # Global flags that take a value and can precede the subcommand.
 VALUE_FLAGS = {
@@ -75,10 +38,6 @@ VALUE_FLAGS = {
     "systemctl": {"-H", "--host", "-M", "--machine", "--root"},
 }
 
-SUDO_VALUE_FLAGS = {"-u", "--user", "-g", "--group", "-h", "--host"}
-
-SAFE_DEV_TARGETS = {"/dev/null", "/dev/stdout", "/dev/stderr"}
-
 # ---------------------------------------------------------------------------
 # Subagent mode: allowlist (fail-closed)
 # ---------------------------------------------------------------------------
@@ -91,7 +50,7 @@ READ_ONLY = {
     "pwd", "date", "which", "whereis", "echo", "printf", "true", "false",
     "ps", "last", "w", "basename", "dirname", "readlink", "realpath",
     "md5sum", "sha256sum", "shasum", "jq", "test", "[", "column", "getent",
-    "ss", "netstat", "lsof", "vmstat", "iostat",
+    "ss", "netstat", "lsof", "vmstat", "iostat", "cd", "read",
 }
 
 # Tools whose subcommands must be read-only.
@@ -120,8 +79,7 @@ OPERATOR_CHARS = set("&|;<>")
 def deny(reason, command):
     print(json.dumps({
         "decision": "deny",
-        "reason": ("Blocked by dependency-audit guard: " + reason
-                   + ". Command was: " + command[:200]),
+        "reason": reason + ". Command was: " + command[:200],
     }))
 
 
@@ -303,11 +261,27 @@ def check_mkdir(args):
     return False, "mkdir is only allowed for the reports directory"
 
 
+NOOP_KEYWORDS = {"do", "done", "then", "else", "fi", "esac", "in", "time",
+                 "command", "builtin"}
+
+
 def check_segment(tokens):
     while tokens and ENV_PREFIX.match(tokens[0]):
         tokens = tokens[1:]  # strip leading VAR=value assignments
+    while tokens and tokens[0] in NOOP_KEYWORDS:
+        tokens = tokens[1:]  # control keywords run no command themselves
     if not tokens:
         return True, ""
+    if tokens[0] == "for":
+        # 'for VAR in ITEMS' runs no command in its header; the loop body is
+        # split into segments of its own and checked there. Command
+        # substitution is already refused by split_segments.
+        if len(tokens) >= 3 and tokens[2] == "in":
+            return True, ""
+        return False, "malformed for header"
+    if tokens[0] in ("while", "until", "if", "elif"):
+        # the loop/if condition is a command; check it like any other
+        return check_segment(tokens[1:])
     exe = os.path.basename(tokens[0])
     args = tokens[1:]
     if exe in READ_ONLY:
@@ -380,107 +354,6 @@ def subcommand_arg(exe, args):
     return "", []
 
 
-def check_main_segment(tokens):
-    """Return a deny reason if the segment matches the blocklist, else None."""
-    while tokens and ENV_PREFIX.match(tokens[0]):
-        tokens = tokens[1:]
-    if not tokens:
-        return None
-    exe = os.path.basename(tokens[0]).lower()
-    args = tokens[1:]
-    if exe in ("sudo", "doas"):
-        while args and args[0].startswith("-"):
-            args = args[2 if args[0] in SUDO_VALUE_FLAGS else 1:]
-        return check_main_segment(args)
-    if exe == "env":
-        rest = [a for a in args
-                if not ENV_PREFIX.match(a) and not a.startswith("-")]
-        return check_main_segment(rest)
-    if exe in ("sh", "bash", "zsh", "dash"):
-        for i, a in enumerate(args):
-            if a == "-c" and i + 1 < len(args):
-                return check_main(args[i + 1])
-    if exe.startswith("python"):
-        for i, a in enumerate(args[:-2]):
-            if a == "-m" and args[i + 1] in ("pip", "pip3") \
-                    and args[i + 2] == "install":
-                return "pip install modifies the environment"
-    if exe.startswith("mkfs"):
-        return "mkfs formats filesystems"
-    if exe == "iptables":
-        if any(a.lower() in ("-a", "-d", "-f", "--append", "--delete",
-                             "--flush") for a in args):
-            return "iptables -A/-D/-F modifies firewall"
-        return None
-    sub, rest = subcommand_arg(exe, args)
-    sub_l = sub.lower()
-    for exes, subs, reason in BLOCKLIST_RULES:
-        if exe in exes and (subs is None or sub_l in subs):
-            return reason
-    if exe == "git":
-        if sub_l == "reset" and "--hard" in rest:
-            return "git reset --hard destroys changes"
-        if sub_l == "checkout" and "--" in rest:
-            return "git checkout -- discards changes"
-        if sub_l == "stash" and rest and rest[0].lower() == "drop":
-            return "git stash drop destroys stashes"
-    if exe == "rm":
-        short = [a for a in args
-                 if a.startswith("-") and not a.startswith("--")]
-        longf = [a for a in args if a.startswith("--")]
-        recursive = any("r" in f for f in short) or "--recursive" in longf
-        force = any("f" in f for f in short) or "--force" in longf
-        if recursive and force:
-            return "rm -rf is destructive"
-    if exe == "dd":
-        if any(a.startswith(("if=", "of=")) for a in args):
-            return "dd can destroy data"
-    if exe == "chmod":
-        if any("777" in a for a in args):
-            return "chmod 777 is a security risk"
-    if exe == "chown":
-        if any(a.lower() in ("-r", "--recursive") for a in args):
-            return "recursive chown can break systems"
-    return None
-
-
-def check_main(command):
-    """Main-session blocklist check; returns a deny reason or None.
-
-    Fail-open on unparseable input: main mode is permissive by design and
-    unmatched commands fall through to the normal permission prompt.
-    """
-    try:
-        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lex.whitespace_split = True
-        tokens = list(lex)
-    except ValueError:
-        return None
-    segments, current, i = [], [], 0
-    while i < len(tokens):
-        tok = tokens[i]
-        if tok and all(c in OPERATOR_CHARS for c in tok):
-            if ">" in tok:
-                target = tokens[i + 1] if i + 1 < len(tokens) else ""
-                if target.startswith("/dev/") \
-                        and target not in SAFE_DEV_TARGETS:
-                    return "writing to /dev is dangerous"
-            if current:
-                segments.append(current)
-                current = []
-            i += 1
-            continue
-        current.append(tok)
-        i += 1
-    if current:
-        segments.append(current)
-    for seg in segments:
-        reason = check_main_segment(seg)
-        if reason:
-            return reason
-    return None
-
-
 def main() -> int:
     raw = sys.stdin.read()
     try:
@@ -496,14 +369,10 @@ def main() -> int:
     if not isinstance(command, str) or not command:
         return 0
 
-    if payload.get("parent_session_id"):
-        ok, reason = check_command(command)
-        if not ok:
-            deny(reason, command)
-        return 0
-
-    reason = check_main(command)
-    if reason:
+    if not payload.get("parent_session_id"):
+        return 0  # main sessions are never guarded by this hook
+    ok, reason = check_command(command)
+    if not ok:
         deny(reason, command)
     return 0
 

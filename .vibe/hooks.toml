@@ -4,4 +4,4 @@ type = "pre_tool"
 match = "re:bash|process_start"
 command = "python3 .vibe/hooks/guard-dependency-audit.py"
 timeout = 10.0
-description = "Fail-closed read-only allowlist for subagent bash calls; mutating-command blocklist for main sessions"
+description = "Fail-closed read-only allowlist for subagent bash calls; main sessions are not guarded"
