@@ -12,6 +12,12 @@ Do not start and run 30/40s commands without reporting back to the user once in 
 
 Some of the already known issues are documented in troubleshooting.md. This document should be updated when new failures are identified.
 
+## Dependency Audits
+
+Always delegate dependency audits (version scans, upstream update checks,
+update reports) to the `dependency-audit` subagent; never run audit commands
+inline in the main session.
+
 ## Ansible Deploy / Undeploy Architecture Pattern
 
 When creating or modifying Ansible roles managing services/containers:

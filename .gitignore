@@ -13,3 +13,9 @@ NEEDS-VALIDATION.md
 REPORT.md
 run-metadata.json
 findings.json
+
+# Local dependency-audit mapping registry (agent-maintained, not committed)
+.agents/skills/dependency-audit/registry.json
+
+# Local dependency-audit reports (agent-generated, not committed)
+.agents/skills/dependency-audit/reports/
