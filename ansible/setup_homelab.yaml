@@ -343,6 +343,7 @@
             coder_idp_client_secret: "{{ idp_zitadel_terraform_output.outputs.coder_client_secret.value }}"
             remote_control_oauth2_client_id: "{{ idp_zitadel_terraform_output.outputs.olivetin_client_id.value }}"
             remote_control_oauth2_client_secret: "{{ idp_zitadel_terraform_output.outputs.olivetin_client_secret.value }}"
+          no_log: true
           tags: idp
 
     # Enabling remote control requires OAuth credentials from the IDP block
