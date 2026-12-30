@@ -17,6 +17,28 @@
   kubernetes.core.helm_repository:
     name: traefik
     repo_url: "https://traefik.github.io/charts"
+    force_update: true
+
+# Helm does not upgrade CRDs from the chart's crds/ directory. Apply the
+# pinned schema before the chart, as required by the v43 upgrade notes.
+- name: Kubernetes Ingress | Read pinned Traefik CRDs
+  ansible.builtin.command: >-
+    helm show crds traefik/traefik
+    --version "{{ k8s_ingress_traefik_chart_version }}"
+  register: __k8s_ingress_traefik_crds
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+- name: Kubernetes Ingress | Apply pinned Traefik CRDs before Helm
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ __k8s_ingress_traefik_crds.stdout | from_yaml_all }}"
+    apply: true
+    server_side_apply:
+      field_manager: ansible-traefik
+      force_conflicts: true
+  run_once: true
 
 - name: Kubernetes Ingress | Ensure traefik namespace exists
   kubernetes.core.k8s:

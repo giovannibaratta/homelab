@@ -26,9 +26,11 @@ ingress_auth_allowed_emails: []
 # Rendered ModSecurity rules to load before CRS.
 ingress_waf_before_crs_rules: []
 # Available versions https://hub.docker.com/r/owasp/modsecurity-crs/tags
-ingress_waf_version: 4.30.0-nginx-202611190211
+ingress_waf_version: 4.32.0-nginx-202612290212
 # ModSecurity plugin version https://github.com/madebymode/traefik-modsecurity-plugin/releases
-ingress_waf_plugin_version: v1.6.0
+ingress_waf_plugin_version: v1.7.1
+# Available versions https://hub.docker.com/r/traefik/whoami/tags
+ingress_waf_dummy_version: v1.12.0
 
 # WAF Security Settings
 # Paranoia Level: Controls rule strictness (1=basic, 2=moderate, 3=strict, 4=paranoid)
@@ -59,7 +61,7 @@ ingress_waf_rate_limit_burst: 100 # Allow temporary bursts up to this amount
 ingress_waf_inflight_limit: 50 # Maximum concurrent requests per IP
 
 # Socket proxy configuration for secure Docker access
-ingress_socket_proxy_version: latest
+ingress_socket_proxy_version: version-3.4.11-r0
 ingress_socket_proxy_container_user: traefik-socket-proxy
 
 modsecurity_container_user: modsecurity-waf

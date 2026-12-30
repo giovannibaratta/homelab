@@ -74,8 +74,8 @@ ports:
     exposedPort: 2222
 
 service:
-  type: LoadBalancer
   spec:
+    type: LoadBalancer
     loadBalancerIP: "{{ k8s_ingress_lb_ip }}"
 
 deployment:

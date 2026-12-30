@@ -47,8 +47,9 @@ http:
         traefik-modsecurity-plugin:
           # Points to our ModSecurity container on the waf-network
           modSecurityUrl: "http://localhost:18080"
-          # Size limit for WAF analysis - larger requests get truncated
-          maxRequestBodySizeInMB: 10
+          # Maximum request body size in bytes (10 MiB).
+          # Larger requests receive HTTP 413.
+          maxBodySize: 10485760
 
     # Default Security Middleware Chain (With WAF)
     # Full security stack for most services: rate limiting + concurrency + WAF

@@ -1,0 +1,37 @@
+---
+- name: Apply pending ingress handlers before runtime reconciliation
+  ansible.builtin.meta: flush_handlers
+
+- name: Inspect running ingress containers
+  containers.podman.podman_container_info:
+    name: "{{ __ingress_desired_images | dict2items | map(attribute='key') | list }}"
+  register: __ingress_runtime_containers
+  # Container inspection can include environment credentials.
+  no_log: true
+
+- name: Calculate ingress runtime image drift
+  vars:
+    __ingress_running_images: >-
+      {{ __ingress_runtime_containers.containers | default([]) |
+         items2dict(key_name='Name', value_name='ImageName') }}
+  ansible.builtin.set_fact:
+    __ingress_runtime_drift: >-
+      {%- set ns = namespace(services=[]) -%}
+      {%- for name, image in __ingress_desired_images.items() -%}
+      {%- if __ingress_running_images.get(name) != image -%}
+      {%- set _ = ns.services.append(name) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ ns.services }}
+
+- name: Reload systemd for drifted ingress Quadlets
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __ingress_runtime_drift | length > 0
+
+- name: Restart drifted ingress services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.service"
+    state: restarted
+  loop: "{{ __ingress_runtime_drift }}"
+  when: __ingress_runtime_drift | length > 0

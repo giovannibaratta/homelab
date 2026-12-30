@@ -153,7 +153,7 @@
   containers.podman.podman_container:
     name: waf-dummy
     state: quadlet
-    image: docker.io/traefik/whoami:latest
+    image: "{{ __ingress_desired_images['waf-dummy'] }}"
 
     recreate: true
     network: waf
@@ -184,7 +184,7 @@
   containers.podman.podman_container:
     name: traefik-socket-proxy
     state: quadlet
-    image: lscr.io/linuxserver/socket-proxy:{{ ingress_socket_proxy_version }}
+    image: "{{ __ingress_desired_images['traefik-socket-proxy'] }}"
     recreate: true
     network: traefik
 
@@ -266,7 +266,7 @@
   containers.podman.podman_container:
     name: modsecurity-waf
     state: quadlet
-    image: docker.io/owasp/modsecurity-crs:{{ ingress_waf_version }}
+    image: "{{ __ingress_desired_images['modsecurity-waf'] }}"
 
     ports:
       - "127.0.0.1:18080:8080" # Expose ModSecurity on loopback port 18080 for Traefik plugin
@@ -371,7 +371,7 @@
   containers.podman.podman_container:
     name: traefik
     state: quadlet
-    image: "{{ __traefik_image_profile.image }}"
+    image: "{{ __ingress_desired_images['traefik'] }}"
     workdir: "{{ __traefik_image_profile.workdir | default(omit) }}"
 
     env_file: /app/traefik/conf/traefik.env

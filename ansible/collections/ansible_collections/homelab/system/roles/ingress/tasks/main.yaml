@@ -4,3 +4,6 @@
 
 - name: Manage ingress authentication from previously provisioned IDP state
   ansible.builtin.import_tasks: auth.yaml
+
+- name: Reconcile running ingress services with the rendered configuration
+  ansible.builtin.import_tasks: reconcile_runtime.yaml
