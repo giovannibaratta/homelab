@@ -1,0 +1,49 @@
+# CiliumClusterwideNetworkPolicy "forgejo-backup-access": allows the forgejo
+# backup CronJob pods to reach the forgejo web API on port 3000.
+#
+# The backup job queries the forgejo API to list repositories and clones
+# them over HTTP. Two policies are required:
+#
+#   forgejo-backup-access  — ingress to the forgejo pod from backup pods
+#   forgejo-backup-egress  — egress from backup pods to the forgejo pod
+#
+# Cilium is stateful for TCP: the response path (forgejo -> backup) is
+# permitted by connection tracking once the forward flow is allowed.
+#
+# The backup pod label homelab.io/forgejo-backup is injected by the
+# CronJob pod template in this role.
+#
+# Gated by forgejo_network_policy_enabled.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: forgejo-backup-access
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: forgejo
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            homelab.io/forgejo-backup: "true"
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: forgejo-backup-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/forgejo-backup: "true"
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: forgejo
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP

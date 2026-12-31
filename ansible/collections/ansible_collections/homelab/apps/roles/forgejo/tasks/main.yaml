@@ -97,6 +97,13 @@
     definition: "{{ lookup('template', 'backup-cronjob.yaml.j2') | from_yaml_all }}"
   run_once: true
 
+- name: Forgejo | Apply backup access network policy
+  when: forgejo_network_policy_enabled | bool
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'backup-network-policy.yaml.j2') | from_yaml_all }}"
+  run_once: true
+
 - name: Forgejo | Wait for Forgejo Deployment to be ready
   kubernetes.core.k8s_info:
     api_version: apps/v1

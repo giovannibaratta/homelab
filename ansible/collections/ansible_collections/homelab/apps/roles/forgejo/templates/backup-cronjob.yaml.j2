@@ -13,6 +13,9 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            homelab.io/forgejo-backup: "true"
         spec:
           securityContext:
             runAsNonRoot: true
