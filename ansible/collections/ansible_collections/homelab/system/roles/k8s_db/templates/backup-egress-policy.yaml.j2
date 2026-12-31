@@ -6,9 +6,11 @@
 # Cilium's DNS proxy (transparent mode) intercepts pod DNS queries and builds
 # the FQDN->IP mapping from responses.
 #
-# The FQDN pattern *.r2.cloudflarestorage.com matches the account-specific
-# endpoint (e.g. <account-id>.eu.r2.cloudflarestorage.com) configured in
-# k8s_db_backup_s3_endpoint.
+# The FQDN pattern **.r2.cloudflarestorage.com matches the account-specific
+# endpoint at any subdomain depth (e.g. <account-id>.eu.r2.cloudflarestorage.com)
+# configured in k8s_db_backup_s3_endpoint. Cilium MatchPattern semantics:
+# '*' matches within a single DNS label only, '**' matches across labels.
+# Both *.r2... and *r2... fail for the two-level <account-id>.eu prefix.
 #
 # Gated by k8s_db_network_policy_enabled (same flag as db-ingress-policy).
 # Only applied when at least one cluster has backup_enabled — the flow only
@@ -23,7 +25,7 @@ spec:
       cnpg.io/podRole: instance
   egress:
     - toFQDNs:
-        - matchPattern: "*.r2.cloudflarestorage.com"
+        - matchPattern: "**.r2.cloudflarestorage.com"
       toPorts:
         - ports:
             - port: "443"

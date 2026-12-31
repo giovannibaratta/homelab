@@ -1,0 +1,28 @@
+# CiliumClusterwideNetworkPolicy "db-operator-egress": allows the CNPG
+# operator pod to reach instance pods on the instance manager HTTP API
+# (port 8000) for reconciliation.
+#
+# This is the egress counterpart of the operator rule in db-ingress-policy.
+# The operator is selected by its app.kubernetes.io/name label; instance
+# pods by the cnpg.io/podRole label set by the operator itself.
+#
+# A single shared policy covers all clusters — the operator manages every
+# cluster and needs to reach every instance.
+#
+# Gated by k8s_db_network_policy_enabled (same flag as db-ingress-policy).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: db-operator-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/podRole: instance
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
