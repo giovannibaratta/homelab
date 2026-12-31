@@ -11,6 +11,12 @@
 #   csi-controller      — provisions and attaches volumes via the API.
 #   piraeus-operator    — reconciles LinstorCluster CRs against the API.
 #   policy-exporter     — probes the API on behalf of metrics scraping.
+#   csi-node (hostNet)  — host-networked CSI node pods query the API for
+#                         node topology. Their traffic is classified as
+#                         entity "host"/"remote-node" (node IPs), not as
+#                         pod endpoints, so the fromEndpoints rule above
+#                         does not match them. Separate fromEntities rule
+#                         below covers this case.
 #
 #   Prometheus scraping of the controller's /metrics endpoint on 3370 is
 #   governed by the metrics-ingress policy (the controller carries the
@@ -47,6 +53,15 @@ spec:
             app.kubernetes.io/component: piraeus-operator
         - matchLabels:
             app.kubernetes.io/name: homelab-linstor-policy-exporter
+      toPorts:
+        - ports:
+            - port: "3370"
+              protocol: TCP
+    # Host-networked CSI node pods on any node query the controller API.
+    # Source is the node IP, classified as entity host/remote-node.
+    - fromEntities:
+        - host
+        - remote-node
       toPorts:
         - ports:
             - port: "3370"

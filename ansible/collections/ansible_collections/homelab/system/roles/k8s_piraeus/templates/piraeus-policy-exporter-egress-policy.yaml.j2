@@ -1,0 +1,32 @@
+# CiliumClusterwideNetworkPolicy "piraeus-policy-exporter-egress": allows
+# the LINSTOR policy exporter pod to reach the LINSTOR controller API on
+# port 3370.
+#
+# The exporter probes the controller's REST API on behalf of metrics
+# scraping (blackbox-style: Prometheus scrapes the exporter, the exporter
+# queries the controller). Cilium requires both sides of a pod-to-pod
+# connection to allow it: the controller's ingress is governed by the
+# piraeus-controller policy (which already accepts the exporter); this
+# policy governs the exporter's egress.
+#
+# The exporter is selected by its app.kubernetes.io/name label. The
+# controller is selected by its app.kubernetes.io/component label.
+#
+# Gated by k8s_piraeus_network_policy_enabled (same flag as the other
+# piraeus network policies).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: piraeus-policy-exporter-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: homelab-linstor-policy-exporter
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/component: linstor-controller
+      toPorts:
+        - ports:
+            - port: "3370"
+              protocol: TCP
