@@ -4,8 +4,10 @@
 # Instance pods expose three ports:
 #   5432 (postgresql)  — client connections and inter-instance replication
 #   9187 (metrics)     — Prometheus scraping; NOT covered by this policy.
-#   8000  (status)     — instance manager HTTP; kubelet probes from the
-#                        host entity, already allowed by host-ingress
+#   8000  (status)     — instance manager HTTP API. Used by kubelet probes
+#                        (host entity, covered by host-ingress), by the CNPG
+#                        operator for instance reconciliation, and by peer
+#                        instances for cluster coordination.
 #
 # Ingress rules are intentionally distinct per flow concept:
 #
@@ -21,9 +23,10 @@
 #                 different trust relationship than application data
 #                 access, even though both use port 5432.
 #
-# The CNPG operator does not connect to instance pods directly; all
-# coordination flows through the API server (Cluster CR status), which
-# is governed by the apiserver-egress policy.
+#   instance-api — port 8000 instance manager HTTP. Two sources:
+#                 peer instances of the same cluster (coordination) and
+#                 the CNPG operator (reconciliation). The operator is
+#                 selected by its app.kubernetes.io/name label.
 
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
@@ -52,4 +55,21 @@ spec:
       toPorts:
         - ports:
             - port: "5432"
+              protocol: TCP
+    # Instance manager API — peer instances of the same cluster.
+    - fromEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: {{ __k8s_db_cluster_name }}
+            cnpg.io/podRole: instance
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+    # Instance manager API — CNPG operator reconciliation.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports:
+            - port: "8000"
               protocol: TCP
