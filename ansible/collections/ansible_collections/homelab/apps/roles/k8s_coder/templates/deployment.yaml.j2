@@ -19,6 +19,7 @@ spec:
         app.kubernetes.io/name: coder
         homelab.io/db-client: coder-db
         homelab.io/ingress-backend: "true"
+        homelab.io/hairpin-client: "true"
     spec:
       serviceAccountName: coder
       securityContext:
