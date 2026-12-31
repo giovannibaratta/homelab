@@ -27,6 +27,12 @@ cilium_extra_values:
     rollingUpdate:
       maxSurge: 0
       maxUnavailable: 1
+  # DNS proxy response timeout. Default 100ms is too tight when node-local
+  # DNS cache misses force a TCP forward chain to CoreDNS and upstream.
+  # Timeouts prevented FQDN cache entries from being refreshed after garbage collection,
+  # breaking toFQDNs-based egress policies.
+  dnsProxy:
+    proxyResponseMaxDelay: 2s
   # Label the agent pods as metrics scrape targets.
   podLabels:
     homelab.io/metrics-scrapee: "true"
@@ -75,7 +81,7 @@ cilium_extra_values:
               includeFilters:
                 - verdict:
                     - AUDIT
-  policyAuditMode: true
+  policyAuditMode: false
 
 cilium_agent_extra_args:
   - "--routing-mode=native"
