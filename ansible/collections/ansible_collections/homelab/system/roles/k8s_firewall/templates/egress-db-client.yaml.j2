@@ -1,0 +1,33 @@
+# CiliumClusterwideNetworkPolicy "egress-db-client": allows pods carrying
+# the label homelab.io/db-client (any value) to reach database instance pods
+# on port 5432 TCP.
+#
+# The source label is opt-in: the owning role injects it into its own pod
+# templates. The value of the label identifies which database cluster the
+# pod connects to; this policy does not inspect the value — it allows
+# egress to any database instance pod. Fine-grained per-cluster restriction
+# is enforced on the destination side, which only accepts clients whose
+# label value matches the cluster name.
+#
+# Destination pods are selected by an operator-assigned instance label.
+#
+# Label injection is the owning role's responsibility. This policy
+# selects only on labels and has no knowledge of which workloads
+# carry them.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: egress-db-client
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: homelab.io/db-client
+        operator: Exists
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/podRole: instance
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP

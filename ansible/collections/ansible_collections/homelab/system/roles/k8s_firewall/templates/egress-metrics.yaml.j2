@@ -1,0 +1,34 @@
+# CiliumClusterwideNetworkPolicy "egress-metrics": allows pods carrying
+# the label homelab.io/metrics-scraper="true" to reach pods carrying
+# the label homelab.io/metrics-scrapee="true" on the configured metrics
+# port(s), TCP only.
+#
+# This is the egress counterpart of the metrics-ingress policy. Both
+# labels are opt-in: the owning role injects them into its own pod
+# templates. A pod without the scraper label cannot reach any scrapee
+# once enforcement is enabled.
+#
+# The port list is the same one used by metrics-ingress, provided
+# by the playbook.
+#
+# Label injection is the owning role's responsibility. This policy
+# selects only on labels and has no knowledge of which workloads
+# carry them.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: egress-metrics
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/metrics-scraper: "true"
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            homelab.io/metrics-scrapee: "true"
+      toPorts:
+        - ports:
+{% for port in k8s_firewall_metrics_ports %}
+            - port: "{{ port }}"
+              protocol: TCP
+{% endfor %}
