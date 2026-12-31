@@ -79,6 +79,20 @@ spec:
         - ports:
             - port: "1900"
               protocol: UDP
+    # TURN — relay via LAN gateway VIP (coturn)
+    - toCIDR:
+        - {{ network_gateway_virtual_ip }}/32
+      toPorts:
+        - ports:
+            - port: "3478"
+              protocol: UDP
+    # NetBird overlay management (CGNAT range, 100.64.0.0/10)
+    - toCIDR:
+        - 100.100.100.200/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
 ---
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
