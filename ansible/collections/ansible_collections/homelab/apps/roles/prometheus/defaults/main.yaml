@@ -35,6 +35,7 @@ prometheus_alertmanager_smtp_server_ips:
   - "44.212.106.134"
   - "54.158.149.228"
 
-# prometheus_lan_metrics_ports and prometheus_lan_metrics_node_ips have no
-# defaults — they are provided by the playbook since they depend on
-# host-level exporter ports and inventory LAN IPs.
+# prometheus_lan_metrics_ports, prometheus_lan_metrics_node_ips, and
+# prometheus_node_entity_metrics_ports have no defaults — they are provided
+# by the playbook since they depend on host-level exporter ports and
+# inventory network topology.

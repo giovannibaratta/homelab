@@ -429,6 +429,10 @@
           - 8082
         # LAN IPs of cluster nodes (from inventory internal_ip).
         prometheus_lan_metrics_node_ips: "{{ groups['k8s_cluster'] | map('extract', hostvars, 'internal_ip') | list }}"
+        # Metrics ports on addresses Cilium recognizes as node addresses
+        # (entity host/remote-node). 9942 is the cilium agent metrics port.
+        prometheus_node_entity_metrics_ports:
+          - 9942
       tags: prometheus
 
     - ansible.builtin.import_role:
