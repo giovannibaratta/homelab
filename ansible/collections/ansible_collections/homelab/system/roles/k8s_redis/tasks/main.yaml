@@ -239,6 +239,49 @@
   vars:
     __k8s_redis_cluster_name: "{{ item.name }}"
 
+- name: CloudNativeRedis | Apply client egress network policy for each cluster
+  when: k8s_redis_network_policy_enabled | bool
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'redis-client-egress-policy.yaml.j2') | from_yaml }}"
+  loop: "{{ k8s_redis_clusters }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    __k8s_redis_cluster_name: "{{ item.name }}"
+
+- name: CloudNativeRedis | Apply replication egress network policy for each cluster
+  when: k8s_redis_network_policy_enabled | bool
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'redis-replication-egress-policy.yaml.j2') | from_yaml }}"
+  loop: "{{ k8s_redis_clusters }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    __k8s_redis_cluster_name: "{{ item.name }}"
+
+- name: CloudNativeRedis | Apply sentinel egress network policy for each cluster
+  when: (k8s_redis_network_policy_enabled | bool) and (item.mode == 'replication')
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'redis-sentinel-egress-policy.yaml.j2') | from_yaml }}"
+  loop: "{{ k8s_redis_clusters }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    __k8s_redis_cluster_name: "{{ item.name }}"
+
+- name: CloudNativeRedis | Apply operator egress network policy
+  when: k8s_redis_network_policy_enabled | bool
+  run_once: true
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'redis-operator-egress-policy.yaml.j2') | from_yaml }}"
+
 # Fail the play if a cluster does not converge to a healthy state, instead of
 # leaving a broken cluster behind for clients to discover.
 - name: CloudNativeRedis | Wait for each cluster to become healthy

@@ -1,0 +1,28 @@
+# CiliumClusterwideNetworkPolicy "redis-client-egress-<cluster>": allows
+# application pods tagged homelab.io/redis-client=<cluster> to reach Redis
+# data pods of that cluster on port 6379.
+#
+# This is the egress counterpart of the redis-client rule in
+# redis-ingress-policy. The source label is injected by the owning app
+# role; the value is the cluster name (same string used in the Redis URL).
+# Destination data pods are selected by the app=<cluster> label set by
+# the operator.
+#
+# Gated by k8s_redis_network_policy_enabled (same flag as
+# redis-ingress-policy).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: redis-client-egress-{{ __k8s_redis_cluster_name }}
+spec:
+  endpointSelector:
+    matchLabels:
+      homelab.io/redis-client: {{ __k8s_redis_cluster_name }}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app: {{ __k8s_redis_cluster_name }}
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP

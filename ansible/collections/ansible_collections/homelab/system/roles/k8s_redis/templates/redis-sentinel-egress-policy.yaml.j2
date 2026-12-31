@@ -1,0 +1,40 @@
+# CiliumClusterwideNetworkPolicy "redis-sentinel-egress-<cluster>": allows
+# Redis Sentinel pods of one cluster to reach:
+#   - peer sentinels of the same cluster on port 26379 (gossip, hello
+#     messages, master status exchange)
+#   - data pods of the same cluster on port 6379 (PING, INFO, Pub/Sub
+#     health checks)
+#
+# This is the egress counterpart of the sentinel-gossip rule in
+# redis-sentinel-ingress-policy and the sentinel-monitoring rule in
+# redis-ingress-policy. Sentinel pods carry app=<cluster>-sentinel-sentinel;
+# data pods carry app=<cluster>. Both labels are set by the operator.
+#
+# Gated by k8s_redis_network_policy_enabled (same flag as
+# redis-ingress-policy). Only applied to clusters in replication mode
+# (the only mode that deploys sentinels).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: redis-sentinel-egress-{{ __k8s_redis_cluster_name }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app: {{ __k8s_redis_cluster_name }}-sentinel-sentinel
+  egress:
+    # Inter-sentinel gossip.
+    - toEndpoints:
+        - matchLabels:
+            app: {{ __k8s_redis_cluster_name }}-sentinel-sentinel
+      toPorts:
+        - ports:
+            - port: "26379"
+              protocol: TCP
+    # Health checks against data pods.
+    - toEndpoints:
+        - matchLabels:
+            app: {{ __k8s_redis_cluster_name }}
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP

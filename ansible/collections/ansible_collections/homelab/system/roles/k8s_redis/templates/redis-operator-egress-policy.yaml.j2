@@ -1,0 +1,44 @@
+# CiliumClusterwideNetworkPolicy "redis-operator-egress": allows the Redis
+# operator pod to reach:
+#   - Redis data pods on port 6379 (failover, configuration, scaling)
+#   - Redis Sentinel pods on port 26379 (failover coordination)
+#
+# This is the egress counterpart of the operator rules in
+# redis-ingress-policy and redis-sentinel-ingress-policy. The operator is
+# selected by its name=redis-operator label; data pods and sentinels by
+# their app labels set by the operator itself.
+#
+# A single shared policy covers all clusters — the operator manages every
+# cluster. Destination selectors use the redis_setup_type label that the
+# operator sets on data pods (replication) and sentinel pods (sentinel),
+# covering all cluster names without enumerating them.
+#
+# Gated by k8s_redis_network_policy_enabled (same flag as
+# redis-ingress-policy).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: redis-operator-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      name: redis-operator
+  egress:
+    # Data pods of any cluster — selected by the redis_setup_type label
+    # the operator sets on data pods (value: replication).
+    - toEndpoints:
+        - matchLabels:
+            redis_setup_type: replication
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    # Sentinel pods of any cluster — selected by the redis_setup_type
+    # label the operator sets on sentinel pods (value: sentinel).
+    - toEndpoints:
+        - matchLabels:
+            redis_setup_type: sentinel
+      toPorts:
+        - ports:
+            - port: "26379"
+              protocol: TCP

@@ -1,0 +1,26 @@
+# CiliumClusterwideNetworkPolicy "redis-replication-egress-<cluster>": allows
+# Redis data pods of one cluster to reach peer data pods of the SAME cluster
+# on port 6379 for replication (slaves streaming from the master).
+#
+# This is the egress counterpart of the replication rule in
+# redis-ingress-policy. Source and destination share the app=<cluster>
+# label set by the operator.
+#
+# Gated by k8s_redis_network_policy_enabled (same flag as
+# redis-ingress-policy).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: redis-replication-egress-{{ __k8s_redis_cluster_name }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app: {{ __k8s_redis_cluster_name }}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app: {{ __k8s_redis_cluster_name }}
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
