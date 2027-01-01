@@ -232,6 +232,7 @@
           [proxy]
         dest: /etc/NetworkManager/system-connections/pppoe.nmconnection
         mode: "0600"
+      no_log: true
 
     # Required for VLAN tagging
     - name: Load kernel module 8021q

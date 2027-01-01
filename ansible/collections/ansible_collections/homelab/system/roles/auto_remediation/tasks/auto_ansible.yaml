@@ -93,11 +93,11 @@
     executable: /bin/bash
 
 - name: Copy bws access token to config dir
+  no_log: true
   ansible.builtin.copy:
     content : "{{ auto_remediation_bws_access_token }}"
     dest: /app/auto-ansible/config/bws_access_token
     mode: 0400
-    backup: yes
 
 - name: Copy auto-ansible.sh script
   ansible.builtin.template:

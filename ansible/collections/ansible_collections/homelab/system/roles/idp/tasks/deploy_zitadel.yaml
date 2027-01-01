@@ -214,11 +214,12 @@
         enabled: true
 
     - name: IDP | Load machinekey from host file
+      no_log: true
       ansible.builtin.slurp:
         src: "{{ idp_zitadel_conf_dir | default('/app/zitadel/conf') }}/machinekey/zitadel-admin-sa.json"
       register: host_machinekey_content
 
     - name: IDP | Emit machinekey fact for configure role
+      no_log: true
       ansible.builtin.set_fact:
         idp_config_jwt_json: "{{ (host_machinekey_content.content | b64decode) | from_json }}"
-        cacheable: true

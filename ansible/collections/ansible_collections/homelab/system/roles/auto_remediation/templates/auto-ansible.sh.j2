@@ -218,7 +218,7 @@ BWS_TOKEN=$(cat "${ROOT_DIR}/config/bws_access_token")
 
 # Bash array preserves argument boundaries, including comma-separated tag lists.
 # inventory_hostname is rendered by Ansible when installing this script.
-ANSIBLE_ARGS=(--connection=local --limit "{{ inventory_hostname }}" "${RUN_REPO_DIR}/ansible/setup_homelab.yaml" -i "${RUN_REPO_DIR}/ansible/inventory/home.yaml" -v)
+ANSIBLE_ARGS=(--connection=local --limit "{{ inventory_hostname }}" "${RUN_REPO_DIR}/ansible/setup_homelab.yaml" -i "${RUN_REPO_DIR}/ansible/inventory/home.yaml")
 
 if [[ -n "$ANSIBLE_TAGS" ]]; then
     ANSIBLE_ARGS+=(--tags "$ANSIBLE_TAGS")

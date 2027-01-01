@@ -360,12 +360,14 @@
       delegate_to: "{{ headlamp_idp_host }}"
       run_once: true
       become: true
+      no_log: true
       environment:
         AWS_ACCESS_KEY_ID: "{{ idp_terraform_state_access }}"
         AWS_SECRET_ACCESS_KEY: "{{ idp_terraform_state_secret }}"
       when: headlamp_idp_host is defined
 
     - name: Headlamp | Set Zitadel client credentials facts
+      no_log: true
       ansible.builtin.set_fact:
         headlamp_zitadel_client_id: "{{ (zitadel_tf_output.stdout | from_json).headlamp_client_id.value }}"
         headlamp_zitadel_client_secret: "{{ (zitadel_tf_output.stdout | from_json).headlamp_client_secret.value }}"

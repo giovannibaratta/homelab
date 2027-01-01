@@ -147,6 +147,7 @@
         name: zitadel-key-extractor
         namespace: "{{ k8s_idp_namespace }}"
       register: k8s_machinekey_content
+      no_log: true
 
     - name: K8s IDP | Delete ephemeral key-extractor pod
       kubernetes.core.k8s:
@@ -156,6 +157,6 @@
         kind: Pod
 
     - name: K8s IDP | Emit machinekey fact for configure role
+      no_log: true
       ansible.builtin.set_fact:
         idp_config_jwt_json: "{{ k8s_machinekey_content.log | from_json }}"
-        cacheable: true

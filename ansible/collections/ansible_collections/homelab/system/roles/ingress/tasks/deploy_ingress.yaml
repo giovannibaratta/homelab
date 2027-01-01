@@ -334,6 +334,7 @@
   notify: Restart Traefik service
 
 - name: Copy traefik.env configuration
+  no_log: true
   ansible.builtin.template:
     src: traefik.env.j2
 
@@ -341,7 +342,6 @@
     mode: "0600"
     owner: "{{ traefik_container_user }}"
     group: "{{ traefik_container_user }}"
-    backup: yes
   notify: Restart Traefik service
 
 - name: Copy traefik middleware configuration

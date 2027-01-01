@@ -23,12 +23,14 @@
   delegate_to: "{{ forgejo_idp_host }}"
   run_once: true
   become: true
+  no_log: true
   environment:
     AWS_ACCESS_KEY_ID: "{{ idp_terraform_state_access }}"
     AWS_SECRET_ACCESS_KEY: "{{ idp_terraform_state_secret }}"
   when: forgejo_idp_host is defined
 
 - name: Forgejo | Set Zitadel client credentials facts
+  no_log: true
   ansible.builtin.set_fact:
     forgejo_zitadel_client_id: "{{ (zitadel_tf_output.stdout | from_json).forgejo_client_id.value }}"
     forgejo_zitadel_client_secret: "{{ (zitadel_tf_output.stdout | from_json).forgejo_client_secret.value }}"
@@ -36,6 +38,7 @@
   when: forgejo_idp_host is defined
 
 - name: Forgejo | Create admin secret
+  no_log: true
   kubernetes.core.k8s:
     state: present
     definition:
@@ -161,6 +164,7 @@
   run_once: true
 
 - name: Forgejo | Bootstrap Zitadel OIDC Authentication (Add)
+  no_log: true
   kubernetes.core.k8s_exec:
     namespace: "{{ forgejo_namespace }}"
     pod: "{{ forgejo_pod_name }}"
@@ -177,6 +181,7 @@
   when: zitadel_auth_id is not defined or zitadel_auth_id | length == 0
 
 - name: Forgejo | Update Zitadel OIDC Authentication (Update)
+  no_log: true
   kubernetes.core.k8s_exec:
     namespace: "{{ forgejo_namespace }}"
     pod: "{{ forgejo_pod_name }}"

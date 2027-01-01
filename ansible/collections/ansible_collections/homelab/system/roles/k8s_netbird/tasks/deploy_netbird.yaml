@@ -29,6 +29,7 @@
   when: k8s_netbird_deploy_exit_node | bool
   block:
     - name: K8s Netbird | Create Exit Node Secret
+      no_log: true
       kubernetes.core.k8s:
         state: present
         definition:
@@ -54,6 +55,7 @@
   when: k8s_netbird_deploy_jump_node | bool
   block:
     - name: K8s Netbird | Create Jump Node Secret
+      no_log: true
       kubernetes.core.k8s:
         state: present
         definition:
